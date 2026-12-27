@@ -79,24 +79,48 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         room
     });
     if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the anchor.
-        let hold = if st.cfg.bar.center_apps {
-            let at = order.iter().position(|o| *o == i).unwrap_or(0);
-            let apps_at = order.iter().position(|o| *o == Island::Apps).unwrap_or(at);
-            match at.cmp(&apps_at) {
-                Ordering::Less => 0.0,
-                Ordering::Equal => 0.5,
-                Ordering::Greater => 1.0,
+        if st.cfg.bar.center_apps {
+            // Keep islands anchored in their zones; only nudge neighbours when the grown panel would collide.
+            if let Some(idx) = placed.iter().position(|p| p.kind == i) {
+                let old = placed[idx];
+                let at = order.iter().position(|o| *o == i).unwrap_or(0);
+                let apps_at = order.iter().position(|o| *o == Island::Apps).unwrap_or(at);
+                let hold = match at.cmp(&apps_at) {
+                    Ordering::Less => 0.0,
+                    Ordering::Equal => 0.5,
+                    Ordering::Greater => 1.0,
+                };
+                let max_x = (ctx.w - MARGIN - s.0).max(MARGIN);
+                let new_x = (old.x + (old.w - s.0) * hold).round().clamp(MARGIN, max_x);
+                placed[idx] = Placed { x: new_x, w: s.0, ..old };
+                // Push overlapping neighbours to the left.
+                let mut left_edge = new_x;
+                for j in (0..idx).rev() {
+                    if placed[j].x + placed[j].w + GAP > left_edge {
+                        placed[j].x = left_edge - GAP - placed[j].w;
+                    }
+                    left_edge = placed[j].x;
+                }
+                // Push overlapping neighbours to the right.
+                let mut right_edge = new_x + s.0;
+                for j in (idx + 1)..placed.len() {
+                    if placed[j].x < right_edge + GAP {
+                        placed[j].x = right_edge + GAP;
+                    }
+                    right_edge = placed[j].x + placed[j].w;
+                }
+                placed.retain(|p| p.kind == i || (p.x >= MARGIN && p.x + p.w <= ctx.w - MARGIN));
             }
         } else {
+            // A panel stays over its island, and one from the side opens away from the pill.
             let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-            match at.cmp(&mid) {
+            let hold = match at.cmp(&mid) {
                 Ordering::Less => 1.0,
                 Ordering::Equal => 0.5,
                 Ordering::Greater => 0.0,
-            }
-        };
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+            };
+            placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+        }
     }
     // Like everything next to a panel, it leaves when there is no room for both.
     placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x)));
