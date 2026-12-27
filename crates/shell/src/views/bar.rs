@@ -58,7 +58,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = if i == Island::Pill {
         pill_height(st)
     } else if i == Island::Toast {
-        62.0
+        50.0
     } else {
         H
     };
@@ -700,8 +700,8 @@ fn toast_island(f: &mut Flow, st: &State) {
     let body = n.body.replace('\n', " · ");
     let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
     f.add(w, |ui, r| {
-        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 7.0, r.w, 18.0), 13.0, 600, c.text);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 25.0, r.w, 17.0), 12.0, 400, c.dim);
     });
     f.gap(8.0);
     f.add(30.0, |ui, r| {
