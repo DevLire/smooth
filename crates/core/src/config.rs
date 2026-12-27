@@ -105,6 +105,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     Peripherals,
+    Shot,
     ShowDesktop,
 }
 
@@ -123,6 +124,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::Peripherals,
+        Island::Shot,
         Island::ShowDesktop,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.

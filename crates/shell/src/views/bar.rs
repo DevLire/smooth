@@ -74,7 +74,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
-        s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
+        s.take = st.shot.map(|s| s.id).filter(|_| (i == Island::Pill && st.pill() == Pill::Shot) || i == Island::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
@@ -155,6 +155,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Peripherals => w("Peripherals"),
+        Island::Shot => st.shot.map(|_| (tr("Screenshot").into(), Act::Open(What::Shot))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -327,6 +328,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Peripherals => return peripherals(f, st),
+        Island::Shot => return shot_island(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -628,6 +630,31 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+fn shot_island(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
+    f.gap(SHOT_GAP);
+    f.add(place.w, |ui, r| {
+        let r = r.center(place.w, place.h);
+        match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
+            Some(b) if !shot.away => {
+                ui.p.image(&b, r, SHOT_ROUND, 1.0);
+                ui.p.stroke(r, SHOT_ROUND, 1.0, c.line);
+            }
+            // Its place, until it is there.
+            _ => ui.p.fill(r, SHOT_ROUND, c.track),
+        }
+    });
+    f.gap(11.0);
+    let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
+    let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+        ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+    });
+    f.gap(14.0);
+}
+
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -747,29 +774,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(12.0);
         }
-        Pill::Shot => {
-            let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
-            f.gap(SHOT_GAP);
-            f.add(place.w, |ui, r| {
-                let r = r.center(place.w, place.h);
-                match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
-                    Some(b) if !shot.away => {
-                        ui.p.image(&b, r, SHOT_ROUND, 1.0);
-                        ui.p.stroke(r, SHOT_ROUND, 1.0, c.line);
-                    }
-                    // Its place, until it is there.
-                    _ => ui.p.fill(r, SHOT_ROUND, c.track),
-                }
-            });
-            f.gap(11.0);
-            let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
-            let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
-            });
-            f.gap(20.0);
-        }
+        Pill::Shot => shot_island(f, st),
         Pill::Code => {
             let Some(k) = &st.code else { return };
             f.gap(18.0);

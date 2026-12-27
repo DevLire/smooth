@@ -621,7 +621,7 @@ impl State {
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
-        } else if shot.is_some() && shot > toast {
+        } else if shot.is_some() && shot > toast && !self.cfg.bar.order.contains(&Island::Shot) {
             // Of these two whichever came last.
             Pill::Shot
         } else if toast.is_some() {
