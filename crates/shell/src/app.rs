@@ -897,8 +897,12 @@ impl App {
     }
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
+        let stack = format!("stack:{id}");
         for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
-            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
+            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| {
+                let _ = s.page.poke(cx, &stack, p);
+                s.page.poke(cx, id, p)
+            });
         }
     }
     /// The icon hops until the app has a new window, or it takes too long.
@@ -1664,6 +1668,9 @@ impl App {
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
+            if matches!(what, What::Start) && self.st.cfg.bar.center_apps {
+                return s.island(Island::Apps);
+            }
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }

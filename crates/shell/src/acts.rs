@@ -62,7 +62,7 @@ impl App {
             }
             Act::Close => self.close(true),
 
-            Act::App(id) => self.app(&id, at.monitor),
+            Act::App(id) => self.app(&id, at.monitor, at.from),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
@@ -430,13 +430,21 @@ impl App {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
     /// A click on an app: start it, bring it forward, put it away, or go to its next window.
-    fn app(&mut self, id: &str, monitor: isize) {
+    fn app(&mut self, id: &str, monitor: isize, from: Rect) {
         let w = self.windows_of(id, monitor);
         let front = w.iter().position(|h| *h == self.st.active);
         let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
         let Some(first) = w.first().copied() else {
             return self.launch(id.to_string(), false);
         };
+        if self.st.cfg.bar.click_multi_previews && w.len() > 1 {
+            if self.panel() == Some(&What::Windows(id.to_string())) && !self.soft {
+                self.close(false);
+            } else {
+                self.open(What::Windows(id.to_string()), Some(monitor), Some(from));
+            }
+            return;
+        }
         match front.filter(|_| !away) {
             Some(i) if w.len() == 1 => {
                 self.close(false);

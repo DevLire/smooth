@@ -214,6 +214,8 @@ pub struct Bar {
     pub pill_max_width: f32,
     /// Anchor islands before `apps` to the left, after `apps` to the right, and keep `apps` centred.
     pub center_apps: bool,
+    /// Clicking an app with multiple open windows shows window previews instead of cycling them.
+    pub click_multi_previews: bool,
 }
 
 impl Bar {
@@ -367,6 +369,7 @@ impl Default for Bar {
             show_weather: true,
             pill_max_width: 210.0,
             center_apps: false,
+            click_multi_previews: false,
         }
     }
 }
