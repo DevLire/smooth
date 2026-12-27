@@ -42,7 +42,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
-        y += 116.0 + 10.0;
+        y += 128.0 + 10.0;
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -79,7 +79,7 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
     if h.media && st.track.is_some() {
-        media(ui, a.cut_top(116.0));
+        media(ui, a.cut_top(128.0));
         a.cut_top(10.0);
     }
     if h.timer {
@@ -161,14 +161,20 @@ fn media(ui: &mut Ui, r: Rect) {
         s.detail = t.title.clone();
     }
     a.cut_left(14.0);
-    let mut top = a.cut_top(40.0);
+    let mut top = a.cut_top(54.0);
     if t.sources > 1 {
         let b = top.cut_right(30.0);
         ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
-    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    if st.lyric_line.is_empty() {
+        ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
+        ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    } else {
+        ui.text(&t.title, rect(top.x, top.y - 1.0, top.w, 19.0), 14.0, 600, c.text);
+        ui.text(&st.lyric_line, rect(top.x, top.y + 18.0, top.w, 17.0), 11.5, 600, tint.mix(c.text, 0.35));
+        ui.text(artist, rect(top.x, top.y + 35.0, top.w, 16.0), 11.5, 400, c.dim);
+    }
     if let Some(act) = open {
         let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
         let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);

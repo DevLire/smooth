@@ -228,6 +228,8 @@ pub struct App {
     pub reveal: bool,
     /// Window currently shown via Aero Peek while hovering a thumbnail in `What::Windows`.
     pub peeking: Option<isize>,
+    /// Offline-cached synced lyrics (LRCLIB).
+    lyrics: crate::lyrics::Lyrics,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -353,6 +355,7 @@ impl App {
             taking: None,
             reveal: false,
             peeking: None,
+            lyrics: crate::lyrics::Lyrics::new(util::data_dir()),
             apps_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
@@ -583,7 +586,10 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                let fetched = self.lyrics.poll();
+                let lyric_changed = self.update_lyrics();
+                let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
+                self.dirty |= topic::TIMER | if home || fetched || lyric_changed { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -1729,8 +1735,24 @@ impl App {
         self.soft = true;
         self.dirty |= topic::VIEW;
     }
+    fn update_lyrics(&mut self) -> bool {
+        let next = match &self.st.track {
+            Some(t) => self.lyrics.active_line(&t.title, &t.artist, t.duration, t.now()),
+            None => String::new(),
+        };
+        if next != self.st.lyric_line {
+            self.st.lyric_line = next;
+            true
+        } else {
+            false
+        }
+    }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
+        if *w == What::Home {
+            self.lyrics.poll();
+            self.update_lyrics();
+        }
         self.st.mixer = false;
         let watch = matches!(w, What::Quick(Quick::Sound));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
