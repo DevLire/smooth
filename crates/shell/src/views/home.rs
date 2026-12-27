@@ -172,7 +172,17 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     } else {
         ui.text(&t.title, rect(top.x, top.y - 1.0, top.w, 19.0), 14.0, 600, c.text);
-        ui.text(&st.lyric_line, rect(top.x, top.y + 18.0, top.w, 17.0), 11.5, 600, tint.mix(c.text, 0.35));
+        let lr = rect(top.x, top.y + 18.0, top.w, 17.0);
+        let full_w = ui.p.measure(&st.lyric_line, 11.5, 600);
+        let col = tint.mix(c.text, 0.35);
+        if full_w > lr.w {
+            let shift = (full_w - lr.w + 8.0) * st.lyric_progress.clamp(0.0, 1.0);
+            ui.p.clip(lr);
+            ui.p.text(&st.lyric_line, rect(lr.x - shift, lr.y, full_w + 16.0, lr.h), Ui::style(11.5, 600, col, Align::Left));
+            ui.p.unclip();
+        } else {
+            ui.text(&st.lyric_line, lr, 11.5, 600, col);
+        }
         ui.text(artist, rect(top.x, top.y + 35.0, top.w, 16.0), 11.5, 400, c.dim);
     }
     if let Some(act) = open {

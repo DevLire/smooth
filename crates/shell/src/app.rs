@@ -1737,15 +1737,15 @@ impl App {
     }
     fn update_lyrics(&mut self) -> bool {
         let next = match &self.st.track {
-            Some(t) => self.lyrics.active_line(&t.title, &t.artist, t.duration, t.now()),
-            None => String::new(),
+            Some(t) => self.lyrics.resolve_track(&t.title, &t.artist, t.duration, t.now()),
+            None => crate::lyrics::LyricState::default(),
         };
-        if next != self.st.lyric_line {
-            self.st.lyric_line = next;
-            true
-        } else {
-            false
+        let changed = next.text != self.st.lyric_line || (next.progress - self.st.lyric_progress).abs() > 0.005;
+        if changed {
+            self.st.lyric_line = next.text;
+            self.st.lyric_progress = next.progress;
         }
+        changed
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {

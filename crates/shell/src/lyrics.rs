@@ -1,21 +1,52 @@
-//! Offline-cached synced lyrics (LRC) fetched from LRCLIB.
+//! Offline-cached synced lyrics (word-synced LyricsPlus `.elrc` + line-synced LRCLIB `.lrc`).
 use smooth_platform as os;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+const RETRY_COOLDOWN: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordSpan {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub char_start: usize,
+    pub char_end: usize,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub time_ms: i64,
     pub text: String,
+    pub words: Vec<WordSpan>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LyricState {
+    pub text: String,
+    pub progress: f32,
+    pub has_word_sync: bool,
+}
+
+struct Cached {
+    lines: Vec<Line>,
+    has_word_sync: bool,
+}
+
+struct FetchResult {
+    key: String,
+    elrc: Option<String>,
+    lrc: Option<String>,
 }
 
 pub struct Lyrics {
-    cache: HashMap<String, Vec<Line>>,
+    cache: HashMap<String, Cached>,
     in_flight: HashSet<String>,
-    missed: HashSet<String>,
-    tx: Sender<(String, Option<String>)>,
-    rx: Receiver<(String, Option<String>)>,
+    last_try: HashMap<String, Instant>,
+    last_track: String,
+    tx: Sender<FetchResult>,
+    rx: Receiver<FetchResult>,
     dir: PathBuf,
 }
 
@@ -24,80 +55,118 @@ impl Lyrics {
         let dir = data_dir.join("lyrics_cache");
         let _ = std::fs::create_dir_all(&dir);
         let (tx, rx) = mpsc::channel();
-        Self { cache: HashMap::new(), in_flight: HashSet::new(), missed: HashSet::new(), tx, rx, dir }
+        Self {
+            cache: HashMap::new(),
+            in_flight: HashSet::new(),
+            last_try: HashMap::new(),
+            last_track: String::new(),
+            tx,
+            rx,
+            dir,
+        }
     }
 
     pub fn track_key(title: &str, artist: &str) -> String {
         format!("{}||{}", artist.trim().to_lowercase(), title.trim().to_lowercase())
     }
 
-    fn cache_file(&self, key: &str) -> PathBuf {
+    fn hash_hex(key: &str) -> String {
         // Stable FNV-1a 64-bit hash so any Unicode track/artist maps to a safe filename.
         let mut h: u64 = 0xcbf29ce484222325;
         for b in key.as_bytes() {
             h ^= *b as u64;
             h = h.wrapping_mul(0x100000001b3);
         }
-        self.dir.join(format!("{h:016x}.lrc"))
+        format!("{h:016x}")
+    }
+
+    fn lrc_file(&self, key: &str) -> PathBuf {
+        self.dir.join(format!("{}.lrc", Self::hash_hex(key)))
+    }
+
+    fn elrc_file(&self, key: &str) -> PathBuf {
+        self.dir.join(format!("{}.elrc", Self::hash_hex(key)))
     }
 
     /// Drains any completed background downloads and saves hits to disk.
     pub fn poll(&mut self) -> bool {
         let mut updated = false;
-        while let Ok((key, res)) = self.rx.try_recv() {
-            self.in_flight.remove(&key);
-            match res {
-                Some(raw) if !raw.trim().is_empty() => {
-                    let lines = parse_lrc(&raw);
-                    if !lines.is_empty() {
-                        let _ = std::fs::write(self.cache_file(&key), raw.as_bytes());
-                        self.cache.insert(key, lines);
-                        updated = true;
-                    } else {
-                        self.missed.insert(key);
+        while let Ok(res) = self.rx.try_recv() {
+            self.in_flight.remove(&res.key);
+            if let Some(elrc) = res.elrc.as_deref().filter(|s| !s.trim().is_empty()) {
+                let lines = parse_lrc(elrc);
+                if lines.iter().any(|l| !l.words.is_empty()) {
+                    let _ = std::fs::write(self.elrc_file(&res.key), elrc.as_bytes());
+                    if let Some(lrc) = res.lrc.as_deref().filter(|s| !s.trim().is_empty()) {
+                        let _ = std::fs::write(self.lrc_file(&res.key), lrc.as_bytes());
                     }
+                    self.cache.insert(res.key, Cached { lines, has_word_sync: true });
+                    updated = true;
+                    continue;
                 }
-                _ => {
-                    self.missed.insert(key);
+            }
+            if let Some(lrc) = res.lrc.as_deref().filter(|s| !s.trim().is_empty()) {
+                let lines = parse_lrc(lrc);
+                if !lines.is_empty() {
+                    let _ = std::fs::write(self.lrc_file(&res.key), lrc.as_bytes());
+                    self.cache.insert(res.key, Cached { lines, has_word_sync: false });
+                    updated = true;
                 }
             }
         }
         updated
     }
 
-    /// Ensures lyrics for the track are loaded from memory/disk or requested in the background.
-    pub fn active_line(&mut self, title: &str, artist: &str, duration_sec: f64, pos_sec: f64) -> String {
+    /// Ensures lyrics for the track are loaded from memory/disk or fetched in the background.
+    /// Always retries fetching when a track has no cached lyrics yet (on track change or after cooldown).
+    pub fn resolve_track(&mut self, title: &str, artist: &str, duration_sec: f64, pos_sec: f64) -> LyricState {
         if title.trim().is_empty() {
-            return String::new();
+            return LyricState::default();
         }
         let key = Self::track_key(title, artist);
+        if key != self.last_track {
+            // Track changed: allow an immediate fresh check if it isn't cached yet.
+            self.last_try.remove(&key);
+            self.last_track = key.clone();
+        }
         if !self.cache.contains_key(&key) {
-            let path = self.cache_file(&key);
-            if let Ok(raw) = std::fs::read_to_string(&path) {
+            let elrc_path = self.elrc_file(&key);
+            if let Ok(raw) = std::fs::read_to_string(&elrc_path) {
                 let lines = parse_lrc(&raw);
-                if !lines.is_empty() {
-                    self.cache.insert(key.clone(), lines);
+                if lines.iter().any(|l| !l.words.is_empty()) {
+                    self.cache.insert(key.clone(), Cached { lines, has_word_sync: true });
                 }
             }
         }
-        if let Some(lines) = self.cache.get(&key) {
-            return resolve(lines, (pos_sec.max(0.0) * 1000.0) as i64);
+        if !self.cache.contains_key(&key) {
+            let lrc_path = self.lrc_file(&key);
+            if let Ok(raw) = std::fs::read_to_string(&lrc_path) {
+                let lines = parse_lrc(&raw);
+                if !lines.is_empty() {
+                    self.cache.insert(key.clone(), Cached { lines, has_word_sync: false });
+                }
+            }
         }
-        if !self.missed.contains(&key) && self.in_flight.insert(key.clone()) {
+        if let Some(c) = self.cache.get(&key) {
+            return resolve(&c.lines, (pos_sec.max(0.0) * 1000.0) as i64, (duration_sec.max(0.0) * 1000.0) as i64, c.has_word_sync);
+        }
+        let can_retry = self.last_try.get(&key).is_none_or(|t| t.elapsed() >= RETRY_COOLDOWN);
+        if can_retry && self.in_flight.insert(key.clone()) {
+            self.last_try.insert(key.clone(), Instant::now());
             let tx = self.tx.clone();
             let title = title.to_string();
             let artist = artist.to_string();
             let dur_sec = duration_sec;
             os::util::thread("lyrics", move || {
-                let found = fetch_lrclib(&title, &artist, dur_sec);
-                let _ = tx.send((key, found));
+                let (elrc, lrc) = fetch_best(&title, &artist, dur_sec);
+                let _ = tx.send(FetchResult { key, elrc, lrc });
             });
         }
-        String::new()
+        LyricState::default()
     }
 }
 
-/// Parses standard LRC `[mm:ss.xx]` / `[mm:ss.xxx]` timestamps (handles multiple tags per line).
+/// Parses standard LRC `[mm:ss.xx]` and enhanced word-synced `<mm:ss.xx>` timestamps.
 pub fn parse_lrc(raw: &str) -> Vec<Line> {
     let mut out = Vec::new();
     for row in raw.lines() {
@@ -113,9 +182,9 @@ pub fn parse_lrc(raw: &str) -> Vec<Line> {
         if stamps.is_empty() {
             continue;
         }
-        let text = strip_word_tags(rest).trim().to_string();
+        let (text, words) = parse_word_body(rest);
         for ts in stamps {
-            out.push(Line { time_ms: ts, text: text.clone() });
+            out.push(Line { time_ms: ts, text: text.clone(), words: words.clone() });
         }
     }
     out.sort_by_key(|l| l.time_ms);
@@ -125,11 +194,81 @@ pub fn parse_lrc(raw: &str) -> Vec<Line> {
             clean.push(cur);
         } else if let Some(prev) = clean.last() {
             if cur.time_ms > prev.time_ms + 2500 && !prev.text.is_empty() {
-                clean.push(Line { time_ms: cur.time_ms, text: "♪".into() });
+                clean.push(Line { time_ms: cur.time_ms, text: "♪".into(), words: vec![] });
             }
         }
     }
     clean
+}
+
+fn parse_word_body(body: &str) -> (String, Vec<WordSpan>) {
+    if !body.contains('<') {
+        return (body.trim().to_string(), vec![]);
+    }
+    let mut clean = String::new();
+    let mut tokens: Vec<(i64, usize, usize)> = Vec::new();
+    let mut trailing_close: Option<i64> = None;
+    let mut active_ts: Option<i64> = None;
+    let mut rest = body;
+
+    while let Some(lt) = rest.find('<') {
+        let prefix = &rest[..lt];
+        if !prefix.is_empty() {
+            if let Some(ts) = active_ts {
+                let c0 = clean.chars().count();
+                clean.push_str(prefix);
+                let c1 = clean.chars().count();
+                tokens.push((ts, c0, c1));
+            } else {
+                clean.push_str(prefix);
+            }
+        }
+        let after = &rest[lt + 1..];
+        let Some(gt) = after.find('>') else {
+            clean.push_str(&rest[lt..]);
+            rest = "";
+            break;
+        };
+        let tag = &after[..gt];
+        if let Some(ts) = parse_tag(tag) {
+            active_ts = Some(ts);
+        } else {
+            clean.push('<');
+            clean.push_str(tag);
+            clean.push('>');
+        }
+        rest = &after[gt + 1..];
+    }
+    if !rest.is_empty() {
+        if let Some(ts) = active_ts {
+            let c0 = clean.chars().count();
+            clean.push_str(rest);
+            let c1 = clean.chars().count();
+            tokens.push((ts, c0, c1));
+        } else {
+            clean.push_str(rest);
+        }
+    } else if let Some(ts) = active_ts {
+        trailing_close = Some(ts);
+    }
+
+    let trim_left = clean.chars().take_while(|c| c.is_whitespace()).count();
+    let final_clean = clean.trim().to_string();
+    let final_len = final_clean.chars().count();
+    let mut spans = Vec::with_capacity(tokens.len());
+    for (i, &(s_ms, c0, c1)) in tokens.iter().enumerate() {
+        let e_ms = if i + 1 < tokens.len() {
+            tokens[i + 1].0
+        } else {
+            trailing_close.filter(|&e| e > s_ms).unwrap_or(s_ms + 420)
+        };
+        let start = c0.saturating_sub(trim_left).min(final_len);
+        let end = c1.saturating_sub(trim_left).clamp(start, final_len);
+        if end > start {
+            spans.push(WordSpan { start_ms: s_ms, end_ms: e_ms.max(s_ms + 40), char_start: start, char_end: end });
+        }
+    }
+    (final_clean, spans)
 }
 
 fn parse_tag(tag: &str) -> Option<i64> {
@@ -149,31 +288,63 @@ fn parse_tag(tag: &str) -> Option<i64> {
     Some(min * 60_000 + sec * 1000 + ms)
 }
 
-fn strip_word_tags(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    for ch in s.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    out
+fn format_tag_ms(ms: i64) -> String {
+    let total = ms.max(0);
+    let min = total / 60_000;
+    let sec = (total / 1000) % 60;
+    let cs = (total % 1000) / 10;
+    format!("{min:02}:{sec:02}.{cs:02}")
 }
 
-/// Binary-search lookup for the active lyric line at `pos_ms`.
-pub fn resolve(lines: &[Line], pos_ms: i64) -> String {
+/// Binary-search lookup for active line and smooth duration/word progress (`0.0..=1.0`).
+pub fn resolve(lines: &[Line], pos_ms: i64, duration_ms: i64, has_word_sync: bool) -> LyricState {
     if lines.is_empty() {
-        return String::new();
+        return LyricState::default();
     }
     let idx = lines.partition_point(|l| l.time_ms <= pos_ms);
     if idx == 0 {
-        String::new()
-    } else {
-        lines[idx - 1].text.clone()
+        return LyricState::default();
     }
+    let cur = &lines[idx - 1];
+    let start_ms = cur.time_ms;
+    let end_ms = if idx < lines.len() {
+        lines[idx].time_ms
+    } else if duration_ms > start_ms {
+        duration_ms
+    } else {
+        start_ms + 4500
+    };
+    let span = (end_ms - start_ms).max(450) as f32;
+
+    if !cur.words.is_empty() {
+        let char_len = cur.text.chars().count().max(1) as f32;
+        let cursor = word_char_cursor(&cur.words, pos_ms, cur.text.chars().count());
+        return LyricState { text: cur.text.clone(), progress: (cursor / char_len).clamp(0.0, 1.0), has_word_sync: true };
+    }
+
+    // Plain LRC fallback: cadence-weighted progress across ~90% of the line's duration.
+    let progress = ((pos_ms - start_ms) as f32 / (span * 0.90).max(350.0)).clamp(0.0, 1.0);
+    LyricState { text: cur.text.clone(), progress, has_word_sync }
+}
+
+fn word_char_cursor(words: &[WordSpan], pos_ms: i64, text_len: usize) -> f32 {
+    if words.is_empty() {
+        return 0.0;
+    }
+    if pos_ms < words[0].start_ms {
+        return words[0].char_start as f32;
+    }
+    for w in words {
+        if pos_ms < w.start_ms {
+            return w.char_start as f32;
+        }
+        if pos_ms <= w.end_ms {
+            let dur = (w.end_ms - w.start_ms).max(40) as f32;
+            let wf = ((pos_ms - w.start_ms) as f32 / dur).clamp(0.0, 1.0);
+            return w.char_start as f32 + (w.char_end - w.char_start) as f32 * wf;
+        }
+    }
+    text_len as f32
 }
 
 fn enc(s: &str) -> String {
@@ -249,6 +420,84 @@ fn is_strict_match(target_title: &str, target_artist: &str, target_sec: f64, can
         return cp.iter().any(|c| tp.iter().any(|t| c == t));
     }
     true
+}
+
+/// Fetches best available lyrics: tries word-synced LyricsPlus first, then line-synced LRCLIB.
+fn fetch_best(title: &str, artist: &str, dur_sec: f64) -> (Option<String>, Option<String>) {
+    if let Some((elrc, plain)) = fetch_lyricsplus(title, artist, dur_sec) {
+        return (Some(elrc), Some(plain));
+    }
+    (None, fetch_lrclib(title, artist, dur_sec))
+}
+
+fn fetch_lyricsplus(title: &str, artist: &str, dur_sec: f64) -> Option<(String, String)> {
+    let hosts = ["https://lyricsplus.prjktla.my.id/v2/lyrics/get", "https://lyricsplus.binimum.org/v2/lyrics/get"];
+    for base in hosts {
+        let mut url = format!("{base}?title={}", enc(title));
+        if !artist.trim().is_empty() {
+            url.push_str("&artist=");
+            url.push_str(&enc(artist));
+        }
+        if dur_sec > 0.0 {
+            url.push_str(&format!("&duration={}", dur_sec.round() as i64));
+        }
+        let Ok(body) = os::web::get(&url) else { continue };
+        let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(&body) else { continue };
+        if !root.get("type").and_then(|v| v.as_str()).is_some_and(|t| t.eq_ignore_ascii_case("Word")) {
+            continue;
+        }
+        let Some(lines) = root.get("lyrics").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) else { continue };
+        let meta = root.get("metadata").and_then(|v| v.as_object());
+        let mt = meta.and_then(|m| m.get("title")).and_then(|v| v.as_str()).unwrap_or(title);
+        let ma = meta.and_then(|m| m.get("artist")).and_then(|v| v.as_str()).unwrap_or(artist);
+        let md = meta
+            .and_then(|m| m.get("durationMs").and_then(|v| v.as_f64()).map(|ms| ms / 1000.0).or_else(|| m.get("duration").and_then(|v| v.as_f64())))
+            .unwrap_or(-1.0);
+        if (!mt.is_empty() || !ma.is_empty()) && !is_strict_match(title, artist, dur_sec, mt, ma, md) {
+            continue;
+        }
+
+        let mut elrc = String::new();
+        let mut plain = String::new();
+        let mut word_lines = 0usize;
+        for (i, item) in lines.iter().enumerate() {
+            let Some(o) = item.as_object() else { continue };
+            let Some(line_start) = o.get("time").and_then(|v| v.as_i64()).filter(|&t| t >= 0) else { continue };
+            let line_text = o.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            if i < 3 && line_start < 8500 && line_text.contains('/') {
+                continue;
+            }
+            let Some(syls) = o.get("syllabus").and_then(|v| v.as_array()).filter(|a| !a.is_empty()) else { continue };
+            let tag = format!("[{}]", format_tag_ms(line_start));
+            elrc.push_str(&tag);
+            plain.push_str(&tag);
+            let mut last_end = line_start;
+            for s in syls {
+                let Some(so) = s.as_object() else { continue };
+                let st = so.get("time").and_then(|v| v.as_i64()).unwrap_or(last_end);
+                let dur = so.get("duration").and_then(|v| v.as_i64()).unwrap_or(240).max(40);
+                let txt = so.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                if txt.is_empty() {
+                    continue;
+                }
+                elrc.push('<');
+                elrc.push_str(&format_tag_ms(st));
+                elrc.push('>');
+                elrc.push_str(txt);
+                plain.push_str(txt);
+                last_end = st + dur;
+            }
+            elrc.push('<');
+            elrc.push_str(&format_tag_ms(last_end));
+            elrc.push_str(">\r\n");
+            plain.push_str("\r\n");
+            word_lines += 1;
+        }
+        if word_lines >= 2 {
+            return Some((elrc, plain));
+        }
+    }
+    None
 }
 
 fn fetch_lrclib(title: &str, artist: &str, dur_sec: f64) -> Option<String> {

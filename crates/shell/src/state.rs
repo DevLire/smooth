@@ -400,6 +400,7 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
     pub peripherals: Vec<Peripheral>,
     pub lyric_line: String,
+    pub lyric_progress: f32,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -502,6 +503,7 @@ impl State {
             tray: vec![],
             peripherals: vec![],
             lyric_line: String::new(),
+            lyric_progress: 0.0,
             weather: None,
             towns: vec![],
             events: vec![],
