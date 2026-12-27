@@ -261,7 +261,7 @@ fn fetch_lrclib(title: &str, artist: &str, dur_sec: f64) -> Option<String> {
     if dur_sec > 0.0 {
         url.push_str(&format!("&duration={}", dur_sec.round() as i64));
     }
-    if let Ok(body) = os::http::get(&url) {
+    if let Ok(body) = os::web::get(&url) {
         if let Ok(serde_json::Value::Object(obj)) = serde_json::from_str::<serde_json::Value>(&body) {
             if let Some(s) = obj.get("syncedLyrics").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
                 return Some(s.to_string());
@@ -275,7 +275,7 @@ fn fetch_lrclib(title: &str, artist: &str, dur_sec: f64) -> Option<String> {
         search.push_str("&artist_name=");
         search.push_str(&enc(artist));
     }
-    let body = os::http::get(&search).ok()?;
+    let body = os::web::get(&search).ok()?;
     let serde_json::Value::Array(arr) = serde_json::from_str::<serde_json::Value>(&body).ok()? else { return None };
     let mut best: Option<(f64, String)> = None;
     let tt = normalize_key(title);
