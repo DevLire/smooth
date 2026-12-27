@@ -228,6 +228,8 @@ pub struct App {
     pub reveal: bool,
     /// Window currently shown via Aero Peek while hovering a thumbnail in `What::Windows`.
     pub peeking: Option<isize>,
+    /// Settings page saved while Alt+Tab switcher is open (when `keep_settings_open` is enabled).
+    pub saved_settings: Option<(Page, isize)>,
     /// Offline-cached synced lyrics (LRCLIB).
     lyrics: crate::lyrics::Lyrics,
     apps_at: Option<Instant>,
@@ -355,6 +357,7 @@ impl App {
             taking: None,
             reveal: false,
             peeking: None,
+            saved_settings: None,
             lyrics: crate::lyrics::Lyrics::new(util::data_dir()),
             apps_at: None,
             apps_again: vec![],
@@ -592,7 +595,7 @@ impl App {
                 self.dirty |= topic::TIMER | if home || fetched || lyric_changed { topic::MEDIA } else { 0 };
                 let karaoke_tick = home && self.st.cfg.home.lyrics && (!self.st.cfg.home.split_home || !self.st.home_from_status) && self.st.track.as_ref().is_some_and(|t| t.playing);
                 if karaoke_tick {
-                    self.after(Tick::Second, 100);
+                    self.after(Tick::Second, 33);
                 }
             }
             Tick::Stats => {
@@ -1753,7 +1756,7 @@ impl App {
             Some(t) => self.lyrics.resolve_track(&t.title, &t.artist, t.duration, t.now()),
             None => crate::lyrics::LyricState::default(),
         };
-        let changed = next.text != self.st.lyric_line || (next.progress - self.st.lyric_progress).abs() > 0.005;
+        let changed = next.text != self.st.lyric_line || (next.progress - self.st.lyric_progress).abs() > 0.001;
         if changed {
             self.st.lyric_line = next.text;
             self.st.lyric_progress = next.progress;

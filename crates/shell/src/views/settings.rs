@@ -282,11 +282,11 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
-            l.toggle("3-zone centered apps", "Pins Pill left, Apps center, Status right", cfg.bar.center_apps, |c| c.bar.center_apps ^= true);
-            l.toggle("Show weather in status", "Displays weather inside the Status island", cfg.bar.show_weather, |c| c.bar.show_weather ^= true);
-            l.toggle("Show Task View button", "Adds a Win+Tab button beside Start", cfg.bar.show_task_view, |c| c.bar.show_task_view ^= true);
-            l.toggle("Multi-window click opens previews", "Matches Windows taskbar behaviour", cfg.bar.click_multi_previews, |c| c.bar.click_multi_previews ^= true);
-            l.pick("Music pill max width", "", picks!(cfg.bar.pill_max_width, bar.pill_max_width; "120" => 120.0, "180" => 180.0, "240" => 240.0, "320" => 320.0));
+            l.toggle("Barra de 3 zonas (apps centradas)", "Píldora de música a la izquierda, apps al centro y estado a la derecha", cfg.bar.center_apps, |c| c.bar.center_apps ^= true);
+            l.toggle("Mostrar clima en estado", "Muestra el clima dentro de la píldora de hora y sonido", cfg.bar.show_weather, |c| c.bar.show_weather ^= true);
+            l.toggle("Mostrar botón de multiescritorios", "Agrega el botón Vista de tareas (Win+Tab) junto a Inicio", cfg.bar.show_task_view, |c| c.bar.show_task_view ^= true);
+            l.toggle("Clic en varias ventanas abre vista previa", "Igual que la barra de tareas de Windows", cfg.bar.click_multi_previews, |c| c.bar.click_multi_previews ^= true);
+            l.pick("Ancho máximo píldora de música", "", picks!(cfg.bar.pill_max_width, bar.pill_max_width; "120" => 120.0, "180" => 180.0, "240" => 240.0, "320" => 320.0));
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
@@ -300,8 +300,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
-            l.toggle("Split Music and Status panels", "Music + Stash on Pill; Date + Notifications on Status", cfg.home.split_home, |c| c.home.split_home ^= true);
-            l.toggle("Synced lyrics (karaoke)", "Word-synced LyricsPlus (.elrc) and LRCLIB (.lrc), cached offline", cfg.home.lyrics, |c| c.home.lyrics ^= true);
+            l.toggle("Separar paneles de Música y Estado", "Música y Recortes en la píldora; Fecha y Notificaciones en Estado", cfg.home.split_home, |c| c.home.split_home ^= true);
+            l.toggle("Letra sincronizada (karaoke)", "LyricsPlus silábico (.elrc) y LRCLIB (.lrc), guardados offline", cfg.home.lyrics, |c| c.home.lyrics ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
         }
@@ -346,7 +346,8 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
-            l.toggle("Alt+Tab cursor monitor only", "Shows only windows on the monitor under the mouse", cfg.general.alt_tab_cursor_monitor, |c| c.general.alt_tab_cursor_monitor ^= true);
+            l.toggle("Alt+Tab solo del monitor del cursor", "Muestra únicamente las ventanas del monitor donde está el ratón", cfg.general.alt_tab_cursor_monitor, |c| c.general.alt_tab_cursor_monitor ^= true);
+            l.toggle("Mantener Ajustes abiertos al hacer Alt+Tab", "Vuelve a abrir Ajustes automáticamente tras cambiar de ventana", cfg.general.keep_settings_open, |c| c.general.keep_settings_open ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(
                 "Win+V",

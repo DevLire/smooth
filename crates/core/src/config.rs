@@ -158,6 +158,8 @@ pub struct General {
     pub alt_tab: bool,
     /// Show only windows on the monitor under the mouse cursor in Alt+Tab.
     pub alt_tab_cursor_monitor: bool,
+    /// Keep Settings open after switching apps with Alt+Tab.
+    pub keep_settings_open: bool,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -330,6 +332,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             alt_tab_cursor_monitor: false,
+            keep_settings_open: false,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,

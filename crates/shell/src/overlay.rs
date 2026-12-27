@@ -573,10 +573,8 @@ impl Overlay {
             }
             ThumbPlan::Keep => {}
             ThumbPlan::Wait(at) => {
-                if !self.thumbs.any(&list) {
-                    // The windows of another app, whose panel this was a moment ago.
-                    self.thumbs.clear();
-                }
+                // Clear immediately so stale thumbnails never float misaligned while the panel resizes.
+                self.thumbs.clear();
                 self.thumbs_for = list;
                 self.thumbs_at = Some(at);
             }

@@ -1149,6 +1149,13 @@ impl App {
     }
     pub fn open_switcher(&mut self) {
         if keys::SWITCHING.load(Relaxed) && !self.switch_all.is_empty() {
+            if self.st.cfg.general.keep_settings_open {
+                if let Some(p) = &self.shown.panel {
+                    if let What::Settings(page) = p.what {
+                        self.saved_settings = Some((page, p.monitor));
+                    }
+                }
+            }
             self.open(What::Switcher, Some(self.here()), None);
         }
     }
@@ -1157,6 +1164,9 @@ impl App {
             self.close(back);
         } else {
             self.clear_switch();
+        }
+        if let Some((page, mon)) = self.saved_settings.take() {
+            self.open(What::Settings(page), Some(mon), None);
         }
     }
     pub fn clear_switch(&mut self) {

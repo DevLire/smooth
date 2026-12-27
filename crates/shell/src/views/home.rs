@@ -216,8 +216,7 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.text(artist, rect(top.x, top.y + 35.0, top.w, 16.0), 11.5, 400, c.dim);
     }
     if let Some(act) = open {
-        let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
-        let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);
+        let hit = rect(top.x - 4.0, top.y, top.w + 4.0, top.h);
         let s = ui.spot(hit, tr("Open"), 8.0, act);
         s.detail = t.title.clone();
     }
