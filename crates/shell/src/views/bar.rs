@@ -653,11 +653,18 @@ fn shot_island(f: &mut Flow, st: &State) {
     });
     f.gap(11.0);
     let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
-    let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
-    f.add(w, |ui, r| {
-        ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-        ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
-    });
+    if st.cfg.bar.compact_metrics {
+        let w = f.sh.measure(title, 13.0, 600, None).0.ceil() + 2.0;
+        f.add(w, |ui, r| {
+            ui.text(title, r, 13.0, 600, c.text);
+        });
+    } else {
+        let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
+        f.add(w, |ui, r| {
+            ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+            ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+        });
+    }
     f.gap(14.0);
 }
 

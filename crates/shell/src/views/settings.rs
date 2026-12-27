@@ -286,7 +286,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Barra de 3 zonas (apps centradas)", "Píldora de música a la izquierda, apps al centro y estado a la derecha", cfg.bar.center_apps, |c| c.bar.center_apps ^= true);
             l.toggle("Mostrar clima en estado", "Muestra el clima dentro de la píldora de hora y sonido", cfg.bar.show_weather, |c| c.bar.show_weather ^= true);
             l.toggle("Mostrar botón de multiescritorios", "Agrega el botón Vista de tareas (Win+Tab) junto a Inicio", cfg.bar.show_task_view, |c| c.bar.show_task_view ^= true);
-            l.toggle("Modo compacto para métricas", "Oculta GB en RAM, gráfica en CPU y 'libre' en Disco", cfg.bar.compact_metrics, |c| c.bar.compact_metrics ^= true);
+            l.toggle("Modo compacto para métricas", "Oculta GB en RAM, gráfica en CPU, 'libre' en Disco y subtítulo en Captura", cfg.bar.compact_metrics, |c| c.bar.compact_metrics ^= true);
             l.toggle("Clic en varias ventanas abre vista previa", "Igual que la barra de tareas de Windows", cfg.bar.click_multi_previews, |c| c.bar.click_multi_previews ^= true);
             l.pick("Ancho máximo píldora de música", "", picks!(cfg.bar.pill_max_width, bar.pill_max_width; "120" => 120.0, "180" => 180.0, "240" => 240.0, "320" => 320.0));
             for id in &cfg.bar.hidden_apps {
