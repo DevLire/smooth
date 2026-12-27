@@ -102,6 +102,21 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Peripherals => st
+            .peripherals
+            .iter()
+            .map(|p| {
+                let val = if !p.level_text.is_empty() && p.percent >= 0 {
+                    p.level_text.clone()
+                } else if p.percent >= 0 {
+                    format!("{}%", p.percent)
+                } else {
+                    "?".into()
+                };
+                format!("{}: {val}", p.name)
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
         _ => String::new(),
     }
 }
@@ -139,6 +154,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Peripherals => w("Peripherals"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -260,6 +276,49 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+fn peripheral_glyph(kind: &str) -> char {
+    match kind {
+        "mouse" => '\u{E962}',
+        "keyboard" => g::KEYBOARD,
+        "headset" => g::HEADPHONES,
+        "gamepad" => '\u{E7FC}',
+        _ => g::BATTERY[6],
+    }
+}
+
+fn peripherals(f: &mut Flow, st: &State) {
+    if st.peripherals.is_empty() {
+        return;
+    }
+    let c = f.c;
+    f.gap(10.0);
+    for (idx, d) in st.peripherals.iter().enumerate() {
+        if idx > 0 {
+            f.gap(10.0);
+        }
+        let col = if d.charging {
+            c.accent
+        } else if d.percent >= 0 && d.percent <= 15 {
+            c.bad
+        } else if d.percent >= 0 && d.percent <= 30 {
+            c.warn
+        } else if d.asleep || d.percent < 0 {
+            c.dim
+        } else {
+            c.text
+        };
+        f.icon(peripheral_glyph(&d.kind), 14.0, col);
+        f.gap(4.0);
+        let label = if d.percent >= 0 {
+            format!("{}%", d.percent)
+        } else {
+            "?".into()
+        };
+        f.text(&label, 12.5, 600, col);
+    }
+    f.gap(10.0);
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -267,6 +326,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
+        Island::Peripherals => return peripherals(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -283,12 +343,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
-                });
+            if st.cfg.bar.show_weather {
+                if let Some(w) = &st.weather {
+                    chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                        f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                        f.gap(5.0);
+                        f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    });
+                }
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
@@ -486,6 +548,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
+            if t.windows.len() > 1 {
+                if let Some(b) = ui.st.icon(key) {
+                    let back = rect(icon.x + 3.0, icon.y - 2.5, icon.w, icon.h);
+                    ui.out.sprites.push(Sprite { key: format!("stack:{}", t.id), r: back, draw: Drawn::Icon(b, 0.45), magnify: true });
+                }
+            }
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
@@ -600,7 +668,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            let shown = w.clamp(60.0, st.cfg.bar.pill_max_width);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };

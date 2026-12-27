@@ -20,7 +20,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    items.retain(|i| !matches!(i.kind, Island::Tray | Island::Peripherals) || i.w > 0.0);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -40,7 +40,36 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     }
     // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
     let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
-    let mut placed = row(&items, ctx.w, GAP);
+    let apps_idx = items.iter().position(|i| i.kind == Island::Apps);
+    let mut placed = if st.cfg.bar.center_apps {
+        if let Some(ai) = apps_idx {
+            let mut out = Vec::with_capacity(items.len());
+            let mut lx = MARGIN;
+            for i in &items[..ai] {
+                out.push(Placed { kind: i.kind, x: lx.round(), w: i.w });
+                lx += i.w + GAP;
+            }
+            let right_bound = corner.map_or(ctx.w - MARGIN, |c| c.x - GAP);
+            let right_items = &items[ai + 1..];
+            let right_total: f32 = if right_items.is_empty() { 0.0 } else { right_items.iter().map(|i| i.w + GAP).sum::<f32>() - GAP };
+            let rx_start = right_bound - right_total;
+            let apps = items[ai];
+            let min_x = if ai == 0 { MARGIN } else { lx };
+            let max_x = (if right_items.is_empty() { right_bound } else { rx_start - GAP } - apps.w).max(min_x);
+            let ax = ((ctx.w - apps.w) / 2.0).round().clamp(min_x, max_x);
+            out.push(Placed { kind: apps.kind, x: ax, w: apps.w });
+            let mut rx = rx_start;
+            for i in right_items {
+                out.push(Placed { kind: i.kind, x: rx.round(), w: i.w });
+                rx += i.w + GAP;
+            }
+            out
+        } else {
+            row(&items, ctx.w, GAP)
+        }
+    } else {
+        row(&items, ctx.w, GAP)
+    };
     let corner = corner.filter(|c| {
         let room = placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x);
         if !room {
@@ -50,12 +79,22 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         room
     });
     if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
-        let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
+        // A panel stays over its island, and one from the side opens away from the anchor.
+        let hold = if st.cfg.bar.center_apps {
+            let at = order.iter().position(|o| *o == i).unwrap_or(0);
+            let apps_at = order.iter().position(|o| *o == Island::Apps).unwrap_or(at);
+            match at.cmp(&apps_at) {
+                Ordering::Less => 0.0,
+                Ordering::Equal => 0.5,
+                Ordering::Greater => 1.0,
+            }
+        } else {
+            let at = order.iter().position(|o| *o == i).unwrap_or(mid);
+            match at.cmp(&mid) {
+                Ordering::Less => 1.0,
+                Ordering::Equal => 0.5,
+                Ordering::Greater => 0.0,
+            }
         };
         placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
     }

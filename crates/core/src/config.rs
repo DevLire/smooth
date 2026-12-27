@@ -104,6 +104,7 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    Peripherals,
     ShowDesktop,
 }
 
@@ -121,6 +122,7 @@ impl Island {
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
+        Island::Peripherals,
         Island::ShowDesktop,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
@@ -206,6 +208,12 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+    /// Show the weather chunk inside the status island.
+    pub show_weather: bool,
+    /// Maximum text width in pixels for the music pill.
+    pub pill_max_width: f32,
+    /// Anchor islands before `apps` to the left, after `apps` to the right, and keep `apps` centred.
+    pub center_apps: bool,
 }
 
 impl Bar {
@@ -356,6 +364,9 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            show_weather: true,
+            pill_max_width: 210.0,
+            center_apps: false,
         }
     }
 }
@@ -457,6 +468,7 @@ impl Config {
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.pill_max_width = if self.bar.pill_max_width.is_finite() { self.bar.pill_max_width.clamp(60.0, 400.0).round() } else { 210.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }

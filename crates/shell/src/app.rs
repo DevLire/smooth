@@ -240,6 +240,30 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
+fn load_peripherals() -> Vec<Peripheral> {
+    let Ok(base) = std::env::var("LOCALAPPDATA") else { return vec![] };
+    let path = PathBuf::from(base).join("WirelessBattery").join("devices.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
+    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&text) else { return vec![] };
+    arr.into_iter()
+        .filter_map(|v| {
+            let o = v.as_object()?;
+            let s = |k: &str| o.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            Some(Peripheral {
+                key: s("key"),
+                name: s("name"),
+                via: s("via"),
+                kind: s("kind"),
+                percent: o.get("percent").and_then(|x| x.as_i64()).unwrap_or(-1) as i32,
+                level_text: s("levelText"),
+                charging: o.get("charging").and_then(|x| x.as_bool()).unwrap_or(false),
+                asleep: o.get("asleep").and_then(|x| x.as_bool()).unwrap_or(false),
+                millivolts: o.get("millivolts").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+            })
+        })
+        .collect()
+}
+
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
@@ -575,6 +599,11 @@ impl App {
                     },
                 };
                 let _ = self.to.stats.send(ask);
+                let next = load_peripherals();
+                if next != self.st.peripherals {
+                    self.st.peripherals = next;
+                    self.dirty |= topic::STATS;
+                }
             }
             Tick::Pill => {
                 let now = Instant::now();

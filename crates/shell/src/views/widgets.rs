@@ -30,6 +30,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+            Island::Peripherals => (320.0, PAD * 2.0 + 34.0 + st.peripherals.len().max(1) as f32 * 48.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -131,6 +132,47 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
         Island::Ai => limits(ui, a),
+        Island::Peripherals => {
+            title(ui, &mut a, tr("Peripherals"), &format!("{}", st.peripherals.len()));
+            for d in &st.peripherals {
+                let row = a.cut_top(44.0);
+                let mut left = row;
+                left.cut_left(4.0);
+                let glyph = match d.kind.as_str() {
+                    "mouse" => '\u{E962}',
+                    "keyboard" => g::KEYBOARD,
+                    "headset" => g::HEADPHONES,
+                    "gamepad" => '\u{E7FC}',
+                    _ => g::BATTERY[6],
+                };
+                let col = if d.charging {
+                    c.accent
+                } else if d.percent >= 0 && d.percent <= 15 {
+                    c.bad
+                } else if d.percent >= 0 && d.percent <= 30 {
+                    c.warn
+                } else if d.asleep || d.percent < 0 {
+                    c.dim
+                } else {
+                    c.text
+                };
+                ui.p.icon(glyph, left.cut_left(24.0), 16.0, col);
+                left.cut_left(8.0);
+                let pct = if d.percent >= 0 { format!("{}%", d.percent) } else { "?".into() };
+                ui.right(&pct, left.cut_right(46.0), 13.5, 600, col);
+                ui.text(&d.name, rect(left.x, left.y + 4.0, left.w, 18.0), 13.0, 600, c.text);
+                let mut sub = d.via.clone();
+                if d.charging {
+                    sub = if sub.is_empty() { "Charging".into() } else { format!("{sub} · Charging") };
+                } else if d.asleep {
+                    sub = if sub.is_empty() { "Asleep".into() } else { format!("{sub} · Asleep") };
+                }
+                if d.millivolts > 0 {
+                    sub = if sub.is_empty() { format!("{} mV", d.millivolts) } else { format!("{sub} · {} mV", d.millivolts) };
+                }
+                ui.text(&sub, rect(left.x, left.y + 22.0, left.w, 16.0), 11.5, 400, c.dim);
+            }
+        }
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {

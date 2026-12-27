@@ -397,6 +397,7 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
+    pub peripherals: Vec<Peripheral>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -434,6 +435,20 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+}
+
+/// One battery-powered wireless device exported by Wireless-Device-Battery-Monitor.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Peripheral {
+    pub key: String,
+    pub name: String,
+    pub via: String,
+    pub kind: String,
+    pub percent: i32,
+    pub level_text: String,
+    pub charging: bool,
+    pub asleep: bool,
+    pub millivolts: i32,
 }
 
 impl State {
@@ -483,6 +498,7 @@ impl State {
             shot: None,
             volume_until: None,
             tray: vec![],
+            peripherals: vec![],
             weather: None,
             towns: vec![],
             events: vec![],
