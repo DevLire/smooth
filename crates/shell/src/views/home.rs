@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color, percent, volume_glyph};
+use super::bar::{greeting, music_color, percent};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -223,8 +223,36 @@ fn media(ui: &mut Ui, r: Rect) {
     let mut vol_row = a.cut_bottom(24.0);
     a.cut_bottom(4.0);
     let mut keys = a.cut_bottom(32.0);
-    let vol = if st.sound.muted { 0.0 } else { st.sound.volume };
-    ui.icon_button(vol_row.cut_left(24.0).center(22.0, 22.0), volume_glyph(st), tr("Mute"), Act::Mute);
+    let app_lc = t.app.to_lowercase();
+    let sess = st.sound.sessions.iter().find(|s| {
+        if s.exe.is_empty() || app_lc.is_empty() {
+            return false;
+        }
+        let stem = std::path::Path::new(&s.exe).file_stem().and_then(|x| x.to_str()).unwrap_or(&s.exe).to_lowercase();
+        !stem.is_empty() && (app_lc.contains(&stem) || stem.contains(&app_lc))
+    });
+    let (vol, muted, mute_act, slide_act) = match sess {
+        Some(s) => (
+            if s.muted { 0.0 } else { s.volume },
+            s.muted,
+            Act::MuteApp(s.exe.clone(), !s.muted),
+            Act::Slide(Slide::App(s.exe.clone())),
+        ),
+        None => (
+            if st.sound.muted { 0.0 } else { st.sound.volume },
+            st.sound.muted,
+            Act::Mute,
+            Act::Slide(Slide::Volume),
+        ),
+    };
+    let vol_icon = match (vol * 100.0) as u32 {
+        _ if muted => g::MUTE,
+        0 => g::VOLUME[0],
+        1..=33 => g::VOLUME[1],
+        34..=66 => g::VOLUME[2],
+        _ => g::VOLUME[3],
+    };
+    ui.icon_button(vol_row.cut_left(24.0).center(22.0, 22.0), vol_icon, tr("Mute"), mute_act);
     vol_row.cut_left(6.0);
     ui.right(&percent(vol), vol_row.cut_right(36.0), 11.0, 400, c.dim);
     vol_row.cut_right(6.0);
@@ -232,7 +260,7 @@ fn media(ui: &mut Ui, r: Rect) {
     ui.p.fill(vbar, 2.0, c.track);
     ui.p.fill(rect(vbar.x, vbar.y, (vbar.w * vol).max(if vol > 0.0 { 4.0 } else { 0.0 }), 4.0), 2.0, tint);
     ui.p.circle(vbar.x + vbar.w * vol, vbar.cy(), 4.5, tint.mix(c.text, 0.3));
-    let vs = ui.spot(vol_row, tr("Volume"), 0.0, Act::Slide(Slide::Volume));
+    let vs = ui.spot(vol_row, tr("Volume"), 0.0, slide_act);
     vs.role = Role::Slider;
     vs.glow = None;
     vs.value = vol;

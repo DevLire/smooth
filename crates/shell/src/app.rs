@@ -1778,7 +1778,7 @@ impl App {
             self.update_lyrics();
         }
         self.st.mixer = false;
-        let watch = matches!(w, What::Quick(Quick::Sound));
+        let watch = matches!(w, What::Quick(Quick::Sound)) || (matches!(w, What::Home) && (!self.st.cfg.home.split_home || !self.st.home_from_status));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
