@@ -280,6 +280,8 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// Icon size in pixels for Start menu tiles.
+    pub start_icon_size: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -405,7 +407,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, start_icon_size: 40.0 }
     }
 }
 impl Default for Alerts {
@@ -492,6 +494,7 @@ impl Config {
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         self.bar.pill_max_width = if self.bar.pill_max_width.is_finite() { self.bar.pill_max_width.clamp(60.0, 400.0).round() } else { 210.0 };
+        self.search.start_icon_size = if self.search.start_icon_size.is_finite() { self.search.start_icon_size.clamp(22.0, 48.0).round() } else { 40.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
