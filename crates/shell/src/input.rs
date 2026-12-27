@@ -1057,6 +1057,7 @@ impl App {
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Notifications => {
+                self.st.home_from_status = true;
                 if self.panel() == Some(&What::Home) && self.st.tab != Tab::Notes {
                     self.set_field(None);
                     self.st.tab = Tab::Notes;

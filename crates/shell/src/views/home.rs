@@ -14,7 +14,11 @@ const LIST: f32 = 186.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    if st.home_from_status {
+        [(h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    } else {
+        [(h.stash, Tab::Stash)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    }
 }
 /// The tab on show; the chosen one may have been switched off.
 fn tab(st: &State) -> Option<Tab> {
@@ -40,17 +44,24 @@ fn agenda_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
-    let mut y = PAD + 50.0 + 12.0;
-    if h.media && st.track.is_some() {
+    let status = st.home_from_status;
+    let mut y = PAD;
+    if status {
+        y += 50.0 + 12.0;
+    }
+    if !status && h.media && st.track.is_some() {
         y += 128.0 + 10.0;
     }
-    if h.timer {
+    if status && h.timer {
         y += 52.0 + 10.0;
     }
     if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
+        if tabs(st).len() > 1 {
+            y += 36.0 + 10.0;
+        }
+        y += LIST + 10.0;
     }
-    if h.calendar {
+    if status && h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
@@ -59,47 +70,53 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
+    let status = st.home_from_status;
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut head = a.cut_top(50.0);
-    a.cut_top(12.0);
-    let set = head.cut_right(36.0);
-    ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
-    if let Some(r) = st.update.newer() {
-        let b = head.cut_right(36.0).center(30.0, 30.0);
-        ui.p.fill(b, 15.0, c.accent.alpha(0.18));
-        ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
-        ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
-        head.cut_right(8.0);
+    if status {
+        let mut head = a.cut_top(50.0);
+        a.cut_top(12.0);
+        let set = head.cut_right(36.0);
+        ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+        if let Some(r) = st.update.newer() {
+            let b = head.cut_right(36.0).center(30.0, 30.0);
+            ui.p.fill(b, 15.0, c.accent.alpha(0.18));
+            ui.p.icon(g::DOWNLOAD, b, 14.0, c.accent);
+            ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
+            head.cut_right(8.0);
+        }
+        let time = st.clock(minutes(st.now));
+        let w = ui.p.measure(&time, 30.0, 600) + 6.0;
+        ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
+        head.cut_right(10.0);
+        ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+        ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
     }
-    let time = st.clock(minutes(st.now));
-    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
-    ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
-    head.cut_right(10.0);
-    ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
-    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
 
-    if h.media && st.track.is_some() {
+    if !status && h.media && st.track.is_some() {
         media(ui, a.cut_top(128.0));
         a.cut_top(10.0);
     }
-    if h.timer {
+    if status && h.timer {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
     }
     if let Some(on) = tab(st) {
-        let items: Vec<_> = tabs(st)
-            .into_iter()
-            .map(|t| {
-                let (name, n) = match t {
-                    Tab::Stash => (tr("Stash"), 0),
-                    Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
-                    Tab::Notes => (tr("Notifications"), st.unread()),
-                };
-                (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
-            })
-            .collect();
-        ui.segments(a.cut_top(36.0), &items);
-        a.cut_top(10.0);
+        let all_tabs = tabs(st);
+        if all_tabs.len() > 1 {
+            let items: Vec<_> = all_tabs
+                .into_iter()
+                .map(|t| {
+                    let (name, n) = match t {
+                        Tab::Stash => (tr("Stash"), 0),
+                        Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
+                        Tab::Notes => (tr("Notifications"), st.unread()),
+                    };
+                    (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
+                })
+                .collect();
+            ui.segments(a.cut_top(36.0), &items);
+            a.cut_top(10.0);
+        }
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
         if on == Tab::Todo {
@@ -123,7 +140,7 @@ pub fn draw(ui: &mut Ui) {
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
-    if h.calendar {
+    if status && h.calendar {
         calendar(ui, a);
     }
 }

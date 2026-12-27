@@ -1671,6 +1671,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
+            What::Home if self.st.home_from_status => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels || self.st.cfg.bar.center_apps => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,

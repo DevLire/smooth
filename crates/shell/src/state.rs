@@ -401,6 +401,8 @@ pub struct State {
     pub peripherals: Vec<Peripheral>,
     pub lyric_line: String,
     pub lyric_progress: f32,
+    /// True when the Home panel was opened from Status (date/clock/Win+N) rather than the music Pill.
+    pub home_from_status: bool,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -504,6 +506,7 @@ impl State {
             peripherals: vec![],
             lyric_line: String::new(),
             lyric_progress: 0.0,
+            home_from_status: false,
             weather: None,
             towns: vec![],
             events: vec![],
