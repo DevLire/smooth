@@ -82,6 +82,24 @@ pub fn live_preview(target: isize, caller: isize) {
         }
     }
 }
+
+/// Opens Windows Task View (virtual desktops) by sending Win+Tab.
+pub fn task_view() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_LWIN, VK_TAB};
+    let key = |vk, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    };
+    let inputs = [
+        key(VK_LWIN, Default::default()),
+        key(VK_TAB, Default::default()),
+        key(VK_TAB, KEYEVENTF_KEYUP),
+        key(VK_LWIN, KEYEVENTF_KEYUP),
+    ];
+    unsafe {
+        let _ = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+}
 pub fn title(h: isize) -> String {
     let mut b = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd(h), &mut b) };

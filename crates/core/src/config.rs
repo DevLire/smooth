@@ -218,6 +218,8 @@ pub struct Bar {
     pub center_apps: bool,
     /// Clicking an app with multiple open windows shows window previews instead of cycling them.
     pub click_multi_previews: bool,
+    /// Show a Windows Task View (virtual desktops / Win+Tab) button beside Start.
+    pub show_task_view: bool,
 }
 
 impl Bar {
@@ -373,6 +375,7 @@ impl Default for Bar {
             pill_max_width: 210.0,
             center_apps: false,
             click_multi_previews: false,
+            show_task_view: false,
         }
     }
 }

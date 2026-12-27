@@ -529,6 +529,14 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());
     });
+    if st.cfg.bar.show_task_view {
+        f.add(SLOT, |ui, r| {
+            let a = r.center(36.0, 32.0);
+            ui.p.icon('\u{E7C4}', a, 17.0, c.text);
+            let s = ui.spot(a, "Task view", 11.0, Act::TaskView);
+            s.tip = Some("Task view".into());
+        });
+    }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
