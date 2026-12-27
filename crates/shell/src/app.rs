@@ -883,7 +883,7 @@ impl App {
             return;
         }
         if ACTIVATED.contains(&code) {
-            if self.panel() == Some(&What::Switcher) && !self.screens.iter().any(|s| s.input == h || s.show == h) {
+            if self.panel() == Some(&What::Switcher) && h != 0 && h != self.st.active && !self.screens.iter().any(|s| s.input == h || s.show == h) {
                 self.saved_settings = None;
                 self.close(false);
             }
