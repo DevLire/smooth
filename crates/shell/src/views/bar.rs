@@ -55,7 +55,13 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let h = if i == Island::Pill {
+        pill_height(st)
+    } else if i == Island::Toast {
+        62.0
+    } else {
+        H
+    };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
@@ -156,6 +162,17 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Peripherals => w("Peripherals"),
         Island::Shot => st.shot.map(|_| (tr("Screenshot").into(), Act::Open(What::Shot))),
+        Island::Toast => {
+            let t = st.toast.as_ref()?;
+            Some((
+                format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
+                match &t.to {
+                    To::Sender => Act::NoteOpen(t.note.id),
+                    To::Thread(id) => Act::Agent(id.clone()),
+                    To::Update => Act::Open(What::Update),
+                },
+            ))
+        }
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -329,6 +346,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Tray => return tray(f, st, ctx),
         Island::Peripherals => return peripherals(f, st),
         Island::Shot => return shot_island(f, st),
+        Island::Toast => return toast_island(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -668,6 +686,30 @@ fn shot_island(f: &mut Flow, st: &State) {
     f.gap(14.0);
 }
 
+fn toast_island(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some(Toast { note: n, .. }) = &st.toast else { return };
+    f.gap(16.0);
+    f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
+        Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+        None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+        None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+    });
+    f.gap(13.0);
+    let body = n.body.replace('\n', " · ");
+    let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+    });
+    f.gap(8.0);
+    f.add(30.0, |ui, r| {
+        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    });
+    f.gap(12.0);
+}
+
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -765,28 +807,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(8.0);
         }
-        Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
-            f.gap(16.0);
-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
-                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
-            });
-            f.gap(13.0);
-            let body = n.body.replace('\n', " · ");
-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
-            });
-            f.gap(8.0);
-            f.add(30.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-            });
-            f.gap(12.0);
-        }
+        Pill::Toast => toast_island(f, st),
         Pill::Shot => shot_island(f, st),
         Pill::Code => {
             let Some(k) = &st.code else { return };

@@ -183,6 +183,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Tray => tr("Tray icons"),
         Island::Peripherals => "Periféricos",
         Island::Shot => "Captura",
+        Island::Toast => "Notificación",
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),

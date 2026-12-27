@@ -101,7 +101,7 @@ impl Side {
     pub fn shows(self, i: Island) -> bool {
         match self {
             Side::Here => true,
-            Side::Pill => i == Island::Pill || i == Island::Shot,
+            Side::Pill => i == Island::Pill || i == Island::Shot || i == Island::Toast,
             Side::Panel | Side::Gone => false,
         }
     }
@@ -335,15 +335,25 @@ impl Overlay {
         }
         if self.alone {
             let now = Instant::now();
-            let shot_alone = st.cfg.bar.order.contains(&Island::Shot)
-                && st.shot.is_some_and(|s| s.until > now)
-                && !st.volume_until.is_some_and(|t| t > now)
-                && !st.toast.as_ref().is_some_and(|t| t.until > now)
-                && !st.code.as_ref().is_some_and(|c| c.until > now);
-            let target = if shot_alone { Island::Shot } else { Island::Pill };
+            let vol = st.volume_until.is_some_and(|t| t > now);
+            let shot = st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
+            let toast = st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
+            let target = if vol {
+                Island::Pill
+            } else if toast {
+                Island::Toast
+            } else if shot {
+                Island::Shot
+            } else {
+                Island::Pill
+            };
             places.retain(|p| p.0 == target);
             if let Some(p) = places.iter_mut().find(|p| p.0 == target) {
-                p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
+                p.1.x = if target == Island::Toast {
+                    (self.ctx.w - layout::MARGIN - p.1.w).round()
+                } else {
+                    ((self.ctx.w - p.1.w) / 2.0).round()
+                };
             }
         }
         if let Some((i, x)) = shown.held {

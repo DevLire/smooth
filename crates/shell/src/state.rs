@@ -624,7 +624,7 @@ impl State {
         } else if shot.is_some() && shot > toast && !self.cfg.bar.order.contains(&Island::Shot) {
             // Of these two whichever came last.
             Pill::Shot
-        } else if toast.is_some() {
+        } else if toast.is_some() && !self.cfg.bar.order.contains(&Island::Toast) {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
