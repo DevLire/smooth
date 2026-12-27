@@ -883,6 +883,10 @@ impl App {
             return;
         }
         if ACTIVATED.contains(&code) {
+            if self.panel() == Some(&What::Switcher) && !self.screens.iter().any(|s| s.input == h || s.show == h) {
+                self.saved_settings = None;
+                self.close(false);
+            }
             self.activated();
             for s in &self.screens {
                 // A tray app's own popup must be free to appear over Quick settings.
