@@ -336,26 +336,31 @@ impl Overlay {
         if self.alone {
             let now = Instant::now();
             let vol = st.volume_until.is_some_and(|t| t > now);
-            let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == self.m.id);
+            let shot_any = st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
+            let toast_any = st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
             let shot_here = !st.cfg.alerts.toast_cursor_monitor || st.shot_monitor.is_none_or(|m| m == self.m.id);
-            let shot = shot_here && st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
-            let toast = toast_here && st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
+            let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == self.m.id);
             let target = if vol {
-                Island::Pill
-            } else if toast {
-                Island::Toast
-            } else if shot {
-                Island::Shot
+                Some(Island::Pill)
+            } else if toast_any {
+                toast_here.then_some(Island::Toast)
+            } else if shot_any {
+                shot_here.then_some(Island::Shot)
             } else {
-                Island::Pill
+                Some(Island::Pill)
             };
-            places.retain(|p| p.0 == target);
-            if let Some(p) = places.iter_mut().find(|p| p.0 == target) {
-                p.1.x = if target == Island::Toast {
-                    (self.ctx.w - layout::MARGIN - p.1.w).round()
-                } else {
-                    ((self.ctx.w - p.1.w) / 2.0).round()
-                };
+            match target {
+                Some(t) => {
+                    places.retain(|p| p.0 == t);
+                    if let Some(p) = places.iter_mut().find(|p| p.0 == t) {
+                        p.1.x = if t == Island::Toast {
+                            (self.ctx.w - layout::MARGIN - p.1.w).round()
+                        } else {
+                            ((self.ctx.w - p.1.w) / 2.0).round()
+                        };
+                    }
+                }
+                None => places.clear(),
             }
         }
         if let Some((i, x)) = shown.held {
