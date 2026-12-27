@@ -231,39 +231,34 @@ fn media(ui: &mut Ui, r: Rect) {
         let stem = std::path::Path::new(&s.exe).file_stem().and_then(|x| x.to_str()).unwrap_or(&s.exe).to_lowercase();
         !stem.is_empty() && (app_lc.contains(&stem) || stem.contains(&app_lc))
     });
-    let (vol, muted, mute_act, slide_act) = match sess {
-        Some(s) => (
-            if s.muted { 0.0 } else { s.volume },
-            s.muted,
-            Act::MuteApp(s.exe.clone(), !s.muted),
-            Act::Slide(Slide::App(s.exe.clone())),
-        ),
-        None => (
-            if st.sound.muted { 0.0 } else { st.sound.volume },
-            st.sound.muted,
-            Act::Mute,
-            Act::Slide(Slide::Volume),
-        ),
-    };
-    let vol_icon = match (vol * 100.0) as u32 {
-        _ if muted => g::MUTE,
-        0 => g::VOLUME[0],
-        1..=33 => g::VOLUME[1],
-        34..=66 => g::VOLUME[2],
-        _ => g::VOLUME[3],
-    };
-    ui.icon_button(vol_row.cut_left(24.0).center(22.0, 22.0), vol_icon, tr("Mute"), mute_act);
-    vol_row.cut_left(6.0);
-    ui.right(&percent(vol), vol_row.cut_right(36.0), 11.0, 400, c.dim);
-    vol_row.cut_right(6.0);
-    let vbar = rect(vol_row.x, vol_row.cy() - 2.0, vol_row.w, 4.0);
-    ui.p.fill(vbar, 2.0, c.track);
-    ui.p.fill(rect(vbar.x, vbar.y, (vbar.w * vol).max(if vol > 0.0 { 4.0 } else { 0.0 }), 4.0), 2.0, tint);
-    ui.p.circle(vbar.x + vbar.w * vol, vbar.cy(), 4.5, tint.mix(c.text, 0.3));
-    let vs = ui.spot(vol_row, tr("Volume"), 0.0, slide_act);
-    vs.role = Role::Slider;
-    vs.glow = None;
-    vs.value = vol;
+    if let Some(s) = sess {
+        let vol = if s.muted { 0.0 } else { s.volume };
+        let vol_icon = match (vol * 100.0) as u32 {
+            _ if s.muted => g::MUTE,
+            0 => g::VOLUME[0],
+            1..=33 => g::VOLUME[1],
+            34..=66 => g::VOLUME[2],
+            _ => g::VOLUME[3],
+        };
+        ui.icon_button(vol_row.cut_left(24.0).center(22.0, 22.0), vol_icon, tr("Mute"), Act::MuteApp(s.exe.clone(), !s.muted));
+        vol_row.cut_left(6.0);
+        ui.right(&percent(vol), vol_row.cut_right(36.0), 11.0, 400, c.dim);
+        vol_row.cut_right(6.0);
+        let vbar = rect(vol_row.x, vol_row.cy() - 2.0, vol_row.w, 4.0);
+        ui.p.fill(vbar, 2.0, c.track);
+        ui.p.fill(rect(vbar.x, vbar.y, (vbar.w * vol).max(if vol > 0.0 { 4.0 } else { 0.0 }), 4.0), 2.0, tint);
+        ui.p.circle(vbar.x + vbar.w * vol, vbar.cy(), 4.5, tint.mix(c.text, 0.3));
+        let vs = ui.spot(vol_row, tr("Volume"), 0.0, Act::Slide(Slide::App(s.exe.clone())));
+        vs.role = Role::Slider;
+        vs.glow = None;
+        vs.value = vol;
+    } else {
+        ui.p.icon(g::VOLUME[2], vol_row.cut_left(24.0).center(22.0, 22.0), 14.0, c.faint);
+        vol_row.cut_left(6.0);
+        ui.right("—", vol_row.cut_right(36.0), 11.0, 400, c.faint);
+        vol_row.cut_right(6.0);
+        ui.p.fill(rect(vol_row.x, vol_row.cy() - 2.0, vol_row.w, 4.0), 2.0, c.track);
+    }
     let now = t.now();
     if t.duration > 0.0 {
         let line = rect(a.x, a.y + 3.0, a.w, 14.0);

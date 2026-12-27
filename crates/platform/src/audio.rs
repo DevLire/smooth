@@ -164,13 +164,30 @@ fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
         Ok(out)
     }
 }
-fn sessions(d: &IMMDevice) -> Vec<Session> {
+fn all_controls(e: &IMMDeviceEnumerator) -> Vec<(IAudioSessionControl2, ISimpleAudioVolume, String)> {
+    let mut out = vec![];
+    let Ok(c) = (unsafe { e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) }) else { return out };
+    let n = unsafe { c.GetCount().unwrap_or(0) };
+    for i in 0..n {
+        if let Ok(d) = unsafe { c.Item(i) } {
+            out.extend(controls(&d).unwrap_or_default());
+        }
+    }
+    out
+}
+fn sessions(e: &IMMDeviceEnumerator) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
-    for (c, v, exe) in controls(d).unwrap_or_default() {
+    for (c, v, exe) in all_controls(e) {
         unsafe {
             let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
             match out.iter_mut().find(|o| o.exe == s.exe) {
-                Some(o) => o.playing |= s.playing,
+                Some(o) => {
+                    if s.playing && !o.playing {
+                        o.volume = s.volume;
+                        o.muted = s.muted;
+                    }
+                    o.playing |= s.playing;
+                }
                 None => out.push(s),
             }
         }
@@ -270,13 +287,13 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         let _ = v.SetMute(!m, std::ptr::null());
                     }
                     Cmd::Session(exe, x) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in all_controls(&e).iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMasterVolume(x.clamp(0.0, 1.0), std::ptr::null());
                             let _ = s.SetMute(false, std::ptr::null());
                         }
                     }
                     Cmd::SessionMute(exe, m) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
+                        for (_, s, _) in all_controls(&e).iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMute(*m, std::ptr::null());
                         }
                     }
@@ -300,7 +317,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions(d);
+                    now.sessions = sessions(&e);
                 }
             }
             if now != last {
