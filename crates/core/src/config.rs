@@ -224,6 +224,8 @@ pub struct Bar {
     pub click_multi_previews: bool,
     /// Show a Windows Task View (virtual desktops / Win+Tab) button beside Start.
     pub show_task_view: bool,
+    /// Hide secondary text/charts in Memory, CPU, and Disk islands.
+    pub compact_metrics: bool,
 }
 
 impl Bar {
@@ -385,6 +387,7 @@ impl Default for Bar {
             center_apps: false,
             click_multi_previews: false,
             show_task_view: false,
+            compact_metrics: false,
         }
     }
 }
