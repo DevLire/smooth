@@ -247,7 +247,7 @@ impl App {
     pub fn copy_item(&mut self, id: u64) {
         let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
         if self.put(&k) {
-            let is_pic = matches!(k, StashKind::Shot { .. } | StashKind::Picture { .. });
+            let is_pic = matches!(k, StashKind::Image(_));
             self.keep(k);
             self.close(true);
             if is_pic {
