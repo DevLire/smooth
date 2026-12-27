@@ -1685,7 +1685,7 @@ impl App {
             _ => Island::Pill,
         };
         let from = if matches!(what, What::Start) && self.st.cfg.bar.center_apps {
-            self.screen(monitor).map(|s| rect((s.ctx.w / 2.0).round(), if self.st.cfg.bar.edge == Edge::Bottom { s.ctx.h - layout::MARGIN } else { layout::MARGIN }, 0.0, 0.0))
+            self.screen(monitor).map(|s| rect((s.ctx.w / 2.0).round(), if self.st.cfg.bar.edge == Edge::Bottom { s.ctx.h - crate::layout::MARGIN } else { crate::layout::MARGIN }, 0.0, 0.0))
         } else {
             from.or_else(|| {
                 let s = self.screen(monitor)?;
