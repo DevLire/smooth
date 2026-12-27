@@ -53,7 +53,7 @@ impl App {
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
-                if w == What::Home {
+                if w == What::Home && self.st.cfg.home.split_home {
                     let want_status = at.slot == Slot::Bar(smooth_core::config::Island::Status);
                     if self.is_open(&w, at.monitor) && !self.soft && self.st.home_from_status == want_status {
                         self.close(true);

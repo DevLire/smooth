@@ -14,7 +14,9 @@ const LIST: f32 = 186.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
-    if st.home_from_status {
+    if !h.split_home {
+        [(h.stash, Tab::Stash), (h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
+    } else if st.home_from_status {
         [(h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
     } else {
         [(h.stash, Tab::Stash)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
@@ -44,15 +46,16 @@ fn agenda_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
+    let split = h.split_home;
     let status = st.home_from_status;
     let mut y = PAD;
-    if status {
+    if !split || status {
         y += 50.0 + 12.0;
     }
-    if !status && h.media && st.track.is_some() {
+    if (!split || !status) && h.media && st.track.is_some() {
         y += 128.0 + 10.0;
     }
-    if status && h.timer {
+    if (!split || status) && h.timer {
         y += 52.0 + 10.0;
     }
     if tab(st).is_some() {
@@ -61,7 +64,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         }
         y += LIST + 10.0;
     }
-    if status && h.calendar {
+    if (!split || status) && h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
@@ -70,9 +73,10 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
+    let split = h.split_home;
     let status = st.home_from_status;
     let mut a = ui.p.area().inset(PAD, PAD);
-    if status {
+    if !split || status {
         let mut head = a.cut_top(50.0);
         a.cut_top(12.0);
         let set = head.cut_right(36.0);
@@ -92,11 +96,11 @@ pub fn draw(ui: &mut Ui) {
         ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
     }
 
-    if !status && h.media && st.track.is_some() {
+    if (!split || !status) && h.media && st.track.is_some() {
         media(ui, a.cut_top(128.0));
         a.cut_top(10.0);
     }
-    if status && h.timer {
+    if (!split || status) && h.timer {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
     }
@@ -140,7 +144,7 @@ pub fn draw(ui: &mut Ui) {
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
-    if status && h.calendar {
+    if (!split || status) && h.calendar {
         calendar(ui, a);
     }
 }
@@ -184,22 +188,31 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
-    if st.lyric_line.is_empty() {
+    if !st.cfg.home.lyrics || st.lyric_line.is_empty() {
         ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
         ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
     } else {
         ui.text(&t.title, rect(top.x, top.y - 1.0, top.w, 19.0), 14.0, 600, c.text);
         let lr = rect(top.x, top.y + 18.0, top.w, 17.0);
         let full_w = ui.p.measure(&st.lyric_line, 11.5, 600);
-        let col = tint.mix(c.text, 0.35);
-        if full_w > lr.w {
-            let shift = (full_w - lr.w + 8.0) * st.lyric_progress.clamp(0.0, 1.0);
-            ui.p.clip(lr);
-            ui.p.text(&st.lyric_line, rect(lr.x - shift, lr.y, full_w + 16.0, lr.h), Ui::style(11.5, 600, col, Align::Left));
+        let p = st.lyric_progress.clamp(0.0, 1.0);
+        let dim_col = c.dim.alpha(0.65);
+        let lit_col = tint.mix(c.text, 0.55);
+        let style_dim = Ui::style(11.5, 600, dim_col, Align::Left);
+        let style_lit = Ui::style(11.5, 600, lit_col, Align::Left);
+        let shift = if full_w > lr.w { (full_w - lr.w + 8.0) * p } else { 0.0 };
+        let text_r = rect(lr.x - shift, lr.y, full_w.max(lr.w) + 16.0, lr.h);
+        // Base dim line
+        ui.p.clip(lr);
+        ui.p.text(&st.lyric_line, text_r, style_dim);
+        // Karaoke highlighted sweep clipped to current word/line progress
+        let lit_w = (full_w * p - shift).clamp(0.0, lr.w);
+        if lit_w > 0.5 {
+            ui.p.clip(rect(lr.x, lr.y, lit_w, lr.h));
+            ui.p.text(&st.lyric_line, text_r, style_lit);
             ui.p.unclip();
-        } else {
-            ui.text(&st.lyric_line, lr, 11.5, 600, col);
         }
+        ui.p.unclip();
         ui.text(artist, rect(top.x, top.y + 35.0, top.w, 16.0), 11.5, 400, c.dim);
     }
     if let Some(act) = open {

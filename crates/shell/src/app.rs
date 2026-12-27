@@ -590,6 +590,10 @@ impl App {
                 let lyric_changed = self.update_lyrics();
                 let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
                 self.dirty |= topic::TIMER | if home || fetched || lyric_changed { topic::MEDIA } else { 0 };
+                let karaoke_tick = home && self.st.cfg.home.lyrics && (!self.st.cfg.home.split_home || !self.st.home_from_status) && self.st.track.as_ref().is_some_and(|t| t.playing);
+                if karaoke_tick {
+                    self.after(Tick::Second, 100);
+                }
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -1737,6 +1741,14 @@ impl App {
         self.dirty |= topic::VIEW;
     }
     fn update_lyrics(&mut self) -> bool {
+        if !self.st.cfg.home.lyrics {
+            if !self.st.lyric_line.is_empty() {
+                self.st.lyric_line.clear();
+                self.st.lyric_progress = 0.0;
+                return true;
+            }
+            return false;
+        }
         let next = match &self.st.track {
             Some(t) => self.lyrics.resolve_track(&t.title, &t.artist, t.duration, t.now()),
             None => crate::lyrics::LyricState::default(),
