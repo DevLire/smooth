@@ -782,7 +782,10 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                if !on && !self.soft && here(&self.shown.panel) && (!self.panel().is_some_and(in_the_middle) || self.panel() == Some(&What::Switcher)) {
+                    if self.panel() == Some(&What::Switcher) {
+                        self.saved_settings = None;
+                    }
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
