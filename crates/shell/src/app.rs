@@ -1679,6 +1679,7 @@ impl App {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
             What::Home if self.st.home_from_status => Island::Status,
+            What::Shot if self.st.cfg.bar.order.contains(&Island::Shot) => Island::Shot,
             What::Start if self.st.cfg.bar.floating_panels || self.st.cfg.bar.center_apps => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,

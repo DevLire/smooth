@@ -247,9 +247,17 @@ impl App {
     pub fn copy_item(&mut self, id: u64) {
         let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
         if self.put(&k) {
+            let is_pic = matches!(k, StashKind::Shot { .. } | StashKind::Picture { .. });
             self.keep(k);
             self.close(true);
-            self.say(tr("Copied"), "");
+            if is_pic {
+                let until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+                self.st.shot_monitor = Some(self.here());
+                self.st.shot = Some(Shot { id, until, away: false });
+                self.dirty |= topic::PILL | topic::NOTES;
+            } else {
+                self.say(tr("Copied"), "");
+            }
         }
     }
     /// Copy it, go back to the window the user was in, and press Ctrl+V there.
@@ -315,6 +323,7 @@ impl App {
         }
         let away = !self.motion.flight().is_zero();
         let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
+        self.st.shot_monitor = Some(self.here());
         self.st.shot = Some(Shot { id, until, away });
         self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
         self.dirty |= topic::PILL | topic::NOTES;

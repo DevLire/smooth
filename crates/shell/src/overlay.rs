@@ -336,8 +336,9 @@ impl Overlay {
         if self.alone {
             let now = Instant::now();
             let vol = st.volume_until.is_some_and(|t| t > now);
-            let shot = st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
             let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == self.m.id);
+            let shot_here = !st.cfg.alerts.toast_cursor_monitor || st.shot_monitor.is_none_or(|m| m == self.m.id);
+            let shot = shot_here && st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
             let toast = toast_here && st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
             let target = if vol {
                 Island::Pill
@@ -862,13 +863,17 @@ impl Overlay {
     /// The picture of a screenshot flies from the pointer into the pill. Says when it is there; `None`
     /// if it cannot go.
     pub fn fly(&mut self, st: &State, motion: Motion, f: &Flight) -> Option<Duration> {
-        if st.pill() != Pill::Shot {
+        let target = if st.cfg.bar.order.contains(&Island::Shot) {
+            Island::Shot
+        } else if st.pill() == Pill::Shot {
+            Island::Pill
+        } else {
             return None;
-        }
+        };
         let (b, at) = (&f.picture, f.at);
         let time = motion.flight();
         let k = self.scale;
-        let pill = self.surface(Slot::Bar(Island::Pill)).filter(|s| !time.is_zero() && self.side.shows(Island::Pill) && matches!(s.what, What::Island(_)))?.rect;
+        let pill = self.surface(Slot::Bar(target)).filter(|s| !time.is_zero() && self.side.shows(target) && matches!(s.what, What::Island(_)))?.rect;
         let to = px(views::bar::shot_place(st)?.offset(pill.x, pill.y), k);
         // As large as the pointer can hold, and all of it on the screen.
         let w = (f.width * k).min(self.m.w as f32 / 3.0);

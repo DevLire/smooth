@@ -21,8 +21,12 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == ctx.monitor);
+    let shot_here = !st.cfg.alerts.toast_cursor_monitor || st.shot_monitor.is_none_or(|m| m == ctx.monitor);
     items.retain(|i| {
         if i.kind == Island::Toast && !toast_here {
+            return false;
+        }
+        if i.kind == Island::Shot && !shot_here {
             return false;
         }
         !matches!(i.kind, Island::Tray | Island::Peripherals | Island::Shot | Island::Toast) || i.w > 0.0
