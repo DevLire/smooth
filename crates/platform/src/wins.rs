@@ -59,6 +59,29 @@ fn cloaked(h: HWND) -> bool {
     }
     v != 0
 }
+
+/// Temporarily shows `target` in the foreground (Aero Peek) while hovering its thumbnail.
+/// Pass `target = 0` to cancel the preview and restore normal window visibility.
+pub fn live_preview(target: isize, caller: isize) {
+    use std::sync::OnceLock;
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+    type LivePreviewFn = unsafe extern "system" fn(BOOL, HWND, HWND, u32, *const core::ffi::c_void) -> HRESULT;
+    static FN: OnceLock<Option<LivePreviewFn>> = OnceLock::new();
+    let Some(f) = *FN.get_or_init(|| unsafe {
+        let m = GetModuleHandleW(w!("dwmapi.dll")).or_else(|_| LoadLibraryW(w!("dwmapi.dll"))).ok()?;
+        let p = GetProcAddress(m, PCSTR(113usize as *const u8))?;
+        Some(std::mem::transmute::<_, LivePreviewFn>(p))
+    }) else {
+        return;
+    };
+    unsafe {
+        if target != 0 {
+            let _ = f(TRUE, hwnd(target), hwnd(caller), 1, std::ptr::null());
+        } else {
+            let _ = f(FALSE, HWND::default(), hwnd(caller), 1, std::ptr::null());
+        }
+    }
+}
 pub fn title(h: isize) -> String {
     let mut b = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd(h), &mut b) };

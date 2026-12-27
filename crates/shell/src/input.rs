@@ -272,6 +272,15 @@ impl App {
     /// Tooltips, and pictures of an app's windows when pointing at it.
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
+        let peek = match (self.panel(), hit, &spot) {
+            (Some(What::Windows(_)), Some((win, Slot::Pop, _)), Some((Act::Window(hwnd), _))) => Some((*hwnd, win)),
+            _ => None,
+        };
+        if let Some((hwnd, caller)) = peek {
+            self.set_peek(Some(hwnd), caller);
+        } else {
+            self.set_peek(None, 0);
+        }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let rest = if calling { 300 } else { 180 };

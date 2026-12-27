@@ -226,6 +226,8 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// Window currently shown via Aero Peek while hovering a thumbnail in `What::Windows`.
+    pub peeking: Option<isize>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -350,6 +352,7 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            peeking: None,
             apps_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
@@ -1782,7 +1785,15 @@ impl App {
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
+    pub fn set_peek(&mut self, target: Option<isize>, caller: isize) {
+        if self.peeking == target {
+            return;
+        }
+        self.peeking = target;
+        wins::live_preview(target.unwrap_or(0), caller);
+    }
     pub fn close(&mut self, back: bool) {
+        self.set_peek(None, 0);
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
