@@ -175,7 +175,21 @@ fn all_controls(e: &IMMDeviceEnumerator) -> Vec<(IAudioSessionControl2, ISimpleA
     }
     out
 }
-fn sessions(e: &IMMDeviceEnumerator) -> Vec<Session> {
+fn sessions(d: &IMMDevice) -> Vec<Session> {
+    let mut out: Vec<Session> = vec![];
+    for (c, v, exe) in controls(d).unwrap_or_default() {
+        unsafe {
+            let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
+            match out.iter_mut().find(|o| o.exe == s.exe) {
+                Some(o) => o.playing |= s.playing,
+                None => out.push(s),
+            }
+        }
+    }
+    out.sort_by_key(|s| (s.exe.is_empty(), !s.playing, s.exe.to_lowercase()));
+    out
+}
+fn all_sessions(e: &IMMDeviceEnumerator) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     for (c, v, exe) in all_controls(e) {
         unsafe {
@@ -270,7 +284,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
             }
-            if let Some((d, v, _)) = &open {
+            if let Some((_d, v, _)) = &open {
                 match &next {
                     Cmd::Volume(x) => {
                         let _ = v.SetMasterVolumeLevelScalar(x.clamp(0.0, 1.0), std::ptr::null());
@@ -313,11 +327,11 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 _ => {}
             }
             let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
-            if let Some((d, v, _)) = &open {
+            if let Some((_d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions(&e);
+                    now.sessions = all_sessions(&e);
                 }
             }
             if now != last {
