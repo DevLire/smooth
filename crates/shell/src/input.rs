@@ -276,7 +276,8 @@ impl App {
             (Some(What::Windows(_)), Some((win, Slot::Pop, _)), Some((Act::Window(hwnd), _))) => Some((*hwnd, win)),
             _ => None,
         };
-        if let Some((hwnd, caller)) = peek {
+        if let Some((hwnd, win)) = peek {
+            let caller = self.index(win).map_or(win, |i| self.screens[i].show);
             self.set_peek(Some(hwnd), caller);
         } else {
             self.set_peek(None, 0);
