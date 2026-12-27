@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color};
+use super::bar::{greeting, music_color, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -53,7 +53,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 50.0 + 12.0;
     }
     if (!split || !status) && h.media && st.track.is_some() {
-        y += 128.0 + 10.0;
+        y += 154.0 + 10.0;
     }
     if (!split || status) && h.timer {
         y += 52.0 + 10.0;
@@ -97,7 +97,7 @@ pub fn draw(ui: &mut Ui) {
     }
 
     if (!split || !status) && h.media && st.track.is_some() {
-        media(ui, a.cut_top(128.0));
+        media(ui, a.cut_top(154.0));
         a.cut_top(10.0);
     }
     if (!split || status) && h.timer {
@@ -220,7 +220,22 @@ fn media(ui: &mut Ui, r: Rect) {
         let s = ui.spot(hit, tr("Open"), 8.0, act);
         s.detail = t.title.clone();
     }
+    let mut vol_row = a.cut_bottom(24.0);
+    a.cut_bottom(4.0);
     let mut keys = a.cut_bottom(32.0);
+    let vol = if st.sound.muted { 0.0 } else { st.sound.volume };
+    ui.icon_button(vol_row.cut_left(24.0).center(22.0, 22.0), volume_glyph(st), tr("Mute"), Act::Mute);
+    vol_row.cut_left(6.0);
+    ui.right(&percent(vol), vol_row.cut_right(36.0), 11.0, 400, c.dim);
+    vol_row.cut_right(6.0);
+    let vbar = rect(vol_row.x, vol_row.cy() - 2.0, vol_row.w, 4.0);
+    ui.p.fill(vbar, 2.0, c.track);
+    ui.p.fill(rect(vbar.x, vbar.y, (vbar.w * vol).max(if vol > 0.0 { 4.0 } else { 0.0 }), 4.0), 2.0, tint);
+    ui.p.circle(vbar.x + vbar.w * vol, vbar.cy(), 4.5, tint.mix(c.text, 0.3));
+    let vs = ui.spot(vol_row, tr("Volume"), 0.0, Act::Slide(Slide::Volume));
+    vs.role = Role::Slider;
+    vs.glow = None;
+    vs.value = vol;
     let now = t.now();
     if t.duration > 0.0 {
         let line = rect(a.x, a.y + 3.0, a.w, 14.0);
