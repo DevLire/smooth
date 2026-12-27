@@ -337,7 +337,8 @@ impl Overlay {
             let now = Instant::now();
             let vol = st.volume_until.is_some_and(|t| t > now);
             let shot = st.cfg.bar.order.contains(&Island::Shot) && st.shot.is_some_and(|s| s.until > now);
-            let toast = st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
+            let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == self.m.id);
+            let toast = toast_here && st.cfg.bar.order.contains(&Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
             let target = if vol {
                 Island::Pill
             } else if toast {

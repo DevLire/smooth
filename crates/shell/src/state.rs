@@ -392,6 +392,8 @@ pub struct State {
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
     pub toast: Option<Toast>,
+    /// Monitor under the mouse cursor when the current toast arrived.
+    pub toast_monitor: Option<isize>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
@@ -499,6 +501,7 @@ impl State {
             notes: vec![],
             notes_denied: false,
             toast: None,
+            toast_monitor: None,
             code: None,
             shot: None,
             volume_until: None,
