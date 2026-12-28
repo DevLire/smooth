@@ -600,7 +600,25 @@ impl App {
                 let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
                 self.dirty |= topic::TIMER | if home || fetched || lyric_changed { topic::MEDIA } else { 0 };
                 let karaoke_tick = home && self.st.cfg.home.lyrics && (!self.st.cfg.home.split_home || !self.st.home_from_status) && self.st.track.as_ref().is_some_and(|t| t.playing);
-                if karaoke_tick {
+                if self.panel() == Some(&What::Switcher) {
+                    let past_grace = self.switch_opened_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(180));
+                    if past_grace && win::held(windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON) {
+                        let (cx, cy) = self.pointer();
+                        let inside = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).is_some_and(|s| {
+                            let (px, py) = s.desktop_point(cx, cy);
+                            s.surface(Slot::Sheet).is_some_and(|surf| surf.rect.contains(px, py))
+                        });
+                        if !inside {
+                            self.saved_settings = None;
+                            self.switch_opened_at = None;
+                            self.close(false);
+                        } else {
+                            self.after(Tick::Second, 35);
+                        }
+                    } else {
+                        self.after(Tick::Second, 35);
+                    }
+                } else if karaoke_tick {
                     self.after(Tick::Second, 33);
                 }
             }
@@ -1732,6 +1750,7 @@ impl App {
             self.switch_cursor = matches!(what, What::Switcher).then(|| self.pointer());
             if matches!(what, What::Switcher) {
                 self.switch_opened_at = Some(Instant::now());
+                self.after(Tick::Second, 40);
             }
         }
         if fresh || was {
