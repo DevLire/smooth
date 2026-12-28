@@ -246,12 +246,14 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
-fn load_peripherals() -> Vec<Peripheral> {
-    let Ok(base) = std::env::var("LOCALAPPDATA") else { return vec![] };
-    let path = PathBuf::from(base).join("WirelessBattery").join("devices.json");
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&text) else { return vec![] };
-    arr.into_iter()
+fn load_peripherals() -> (Vec<Peripheral>, bool) {
+    let Ok(base) = std::env::var("LOCALAPPDATA") else { return (vec![], false) };
+    let dir = PathBuf::from(base).join("WirelessBattery");
+    let tray_mode = std::fs::read_to_string(dir.join("mode.txt")).is_ok_and(|s| s.trim().eq_ignore_ascii_case("tray"));
+    let path = dir.join("devices.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return (vec![], tray_mode) };
+    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&text) else { return (vec![], tray_mode) };
+    let items = arr.into_iter()
         .filter_map(|v| {
             let o = v.as_object()?;
             let s = |k: &str| o.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
@@ -267,7 +269,8 @@ fn load_peripherals() -> Vec<Peripheral> {
                 millivolts: o.get("millivolts").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
             })
         })
-        .collect()
+        .collect();
+    (items, tray_mode)
 }
 
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
@@ -615,9 +618,10 @@ impl App {
                     },
                 };
                 let _ = self.to.stats.send(ask);
-                let next = load_peripherals();
-                if next != self.st.peripherals {
+                let (next, tray_mode) = load_peripherals();
+                if next != self.st.peripherals || tray_mode != self.st.peripherals_tray {
                     self.st.peripherals = next;
+                    self.st.peripherals_tray = tray_mode;
                     self.dirty |= topic::STATS;
                 }
             }

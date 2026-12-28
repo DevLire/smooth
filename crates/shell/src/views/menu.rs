@@ -120,8 +120,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::Peripherals => vec![
             i(g::RESTART, "Refrescar baterías", Act::PeripheralsCmd(100)),
             None,
-            i(g::APPS, "Mostrar en barra de tareas", Act::PeripheralsCmd(103)),
-            i(g::BELL, "Mostrar como iconos de bandeja", Act::PeripheralsCmd(104)),
+            i(if !st.peripherals_tray { g::CHECK } else { NONE }, "Mostrar en barra de tareas", Act::PeripheralsCmd(103)),
+            i(if st.peripherals_tray { g::CHECK } else { NONE }, "Mostrar como iconos de bandeja", Act::PeripheralsCmd(104)),
             None,
             i(g::CLOSE, "Salir del monitor de batería", Act::PeripheralsCmd(102)),
             None,

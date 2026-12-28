@@ -407,6 +407,8 @@ pub struct State {
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
     pub peripherals: Vec<Peripheral>,
+    /// True when WirelessBattery is in tray-icon mode (hides the Peripherals pill).
+    pub peripherals_tray: bool,
     pub lyric_line: String,
     pub lyric_progress: f32,
     /// True when the Home panel was opened from Status (date/clock/Win+N) rather than the music Pill.
@@ -514,6 +516,7 @@ impl State {
             volume_until: None,
             tray: vec![],
             peripherals: vec![],
+            peripherals_tray: false,
             lyric_line: String::new(),
             lyric_progress: 0.0,
             home_from_status: false,

@@ -305,7 +305,7 @@ fn peripheral_glyph(kind: &str) -> char {
 }
 
 fn peripherals(f: &mut Flow, st: &State) {
-    if st.peripherals.is_empty() {
+    if st.peripherals_tray || st.peripherals.is_empty() {
         return;
     }
     let c = f.c;
