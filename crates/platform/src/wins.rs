@@ -101,12 +101,13 @@ pub fn task_view() {
     }
 }
 
-/// Asks Wireless-Device-Battery-Monitor to poll all connected devices immediately.
-pub fn refresh_peripherals() {
+/// Sends a command (`100`=Refresh, `102`=Exit, `103`=Taskbar widget, `104`=Tray icons)
+/// to Wireless-Device-Battery-Monitor.
+pub fn peripherals_cmd(cmd: usize) {
     unsafe {
         if let Ok(h) = FindWindowW(w!("WirelessBatteryWnd"), None) {
             if !h.is_invalid() {
-                let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(100), LPARAM(0));
+                let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(cmd), LPARAM(0));
             }
         }
     }

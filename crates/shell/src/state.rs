@@ -176,7 +176,7 @@ pub enum Act {
     Window(isize),
     ShowDesktop,
     TaskView,
-    RefreshPeripherals,
+    PeripheralsCmd(usize),
     CloseWindow(isize),
     Media(os::media::Cmd),
     Timer(i64),
