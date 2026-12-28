@@ -1101,19 +1101,13 @@ impl App {
                 if self.st.switch.is_empty() {
                     self.windows();
                     let mon = self.here();
-                    let local: Vec<isize> = self
+                    self.switch_all = self
                         .st
                         .wins
                         .iter()
                         .filter(|w| !self.st.cfg.general.alt_tab_cursor_monitor || w.monitor == mon)
                         .map(|w| w.hwnd)
                         .collect();
-                    // Fall back to all monitors if the cursor monitor has fewer than 2 windows (e.g. a lone game).
-                    self.switch_all = if self.st.cfg.general.alt_tab_cursor_monitor && local.len() < 2 {
-                        self.st.wins.iter().map(|w| w.hwnd).collect()
-                    } else {
-                        local
-                    };
                     self.st.switch = self.switch_all.clone();
                     self.st.selected = 0;
                     self.st.drafts.remove(&Field::Filter);
