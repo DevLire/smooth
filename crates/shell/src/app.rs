@@ -214,6 +214,8 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    /// When the Alt+Tab switcher was opened (guards against spurious startup ACTIVATED events).
+    pub switch_opened_at: Option<Instant>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
@@ -352,6 +354,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            switch_opened_at: None,
             pasting: None,
             flight: None,
             shots: Default::default(),
@@ -887,8 +890,10 @@ impl App {
             return;
         }
         if ACTIVATED.contains(&code) {
-            if self.panel() == Some(&What::Switcher) && h != 0 && h != self.st.active && !self.screens.iter().any(|s| s.input == h || s.show == h) {
+            let past_grace = self.switch_opened_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(180));
+            if self.panel() == Some(&What::Switcher) && past_grace && h != 0 && !self.screens.iter().any(|s| s.input == h || s.show == h) {
                 self.saved_settings = None;
+                self.switch_opened_at = None;
                 self.close(false);
             }
             self.activated();
@@ -1725,6 +1730,9 @@ impl App {
         self.set_field(None);
         if fresh {
             self.switch_cursor = matches!(what, What::Switcher).then(|| self.pointer());
+            if matches!(what, What::Switcher) {
+                self.switch_opened_at = Some(Instant::now());
+            }
         }
         if fresh || was {
             self.prepare(&what);
