@@ -117,6 +117,12 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
             i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
         ],
+        Menu::Peripherals => vec![
+            i(g::RESTART, "Refrescar baterías", Act::RefreshPeripherals),
+            None,
+            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+            i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+        ],
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

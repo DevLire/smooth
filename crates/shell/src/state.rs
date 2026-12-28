@@ -67,6 +67,7 @@ pub enum Menu {
     Bar,
     StatusSound,
     StatusClock,
+    Peripherals,
     Power,
     /// The languages to choose from.
     Language,
@@ -175,6 +176,7 @@ pub enum Act {
     Window(isize),
     ShowDesktop,
     TaskView,
+    RefreshPeripherals,
     CloseWindow(isize),
     Media(os::media::Cmd),
     Timer(i64),

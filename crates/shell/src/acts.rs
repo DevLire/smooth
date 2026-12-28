@@ -142,6 +142,7 @@ impl App {
                 self.close(false);
                 wins::task_view();
             }
+            Act::RefreshPeripherals => wins::refresh_peripherals(),
             Act::CloseWindow(h) => {
                 wins::close(h);
                 self.st.wins.retain(|x| x.hwnd != h);

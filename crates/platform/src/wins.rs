@@ -100,6 +100,17 @@ pub fn task_view() {
         let _ = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
     }
 }
+
+/// Asks Wireless-Device-Battery-Monitor to poll all connected devices immediately.
+pub fn refresh_peripherals() {
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("WirelessBatteryWnd"), None) {
+            if !h.is_invalid() {
+                let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(100), LPARAM(0));
+            }
+        }
+    }
+}
 pub fn title(h: isize) -> String {
     let mut b = [0u16; 512];
     let n = unsafe { GetWindowTextW(hwnd(h), &mut b) };
