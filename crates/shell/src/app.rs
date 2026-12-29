@@ -235,7 +235,7 @@ pub struct App {
     /// Offline-cached synced lyrics (LRCLIB).
     lyrics: crate::lyrics::Lyrics,
     /// Peripheral keys that have already triggered a low-battery toast.
-    low_battery_warned: HashSet<String>,
+    low_battery_warned: std::collections::HashSet<String>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -367,7 +367,7 @@ impl App {
             peeking: None,
             saved_settings: None,
             lyrics: crate::lyrics::Lyrics::new(util::data_dir()),
-            low_battery_warned: HashSet::new(),
+            low_battery_warned: std::collections::HashSet::new(),
             apps_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
