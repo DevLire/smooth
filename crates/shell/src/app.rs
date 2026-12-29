@@ -537,13 +537,7 @@ impl App {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
                 Tick::Stats,
-                if self.st.cpu.len() < 2 {
-                    250
-                } else if widget.is_some() {
-                    1000
-                } else {
-                    2000
-                },
+                if self.st.cpu.len() < 2 { 250 } else { 1000 },
             );
         } else if !stats {
             self.cancel(Tick::Stats);
@@ -857,6 +851,9 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    self.later(Tick::Stats, 0);
+                }
             }
             Ev::Power => {
                 if self.power() {
@@ -1592,6 +1589,7 @@ impl App {
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
+                self.later(Tick::Stats, 0);
                 self.after(Tick::Look, 400);
             }
             let s = &self.screens[n];
