@@ -314,11 +314,12 @@ fn peripherals(f: &mut Flow, st: &State) {
         if idx > 0 {
             f.gap(10.0);
         }
+        let low = st.cfg.alerts.peripheral_low_battery as i32;
         let col = if d.charging {
             c.accent
-        } else if d.percent >= 0 && d.percent <= 15 {
+        } else if low > 0 && d.percent >= 0 && d.percent <= low {
             c.bad
-        } else if d.percent >= 0 && d.percent <= 30 {
+        } else if d.percent >= 0 && d.percent <= (low.max(15) + 15).min(100) {
             c.warn
         } else if d.asleep || d.percent < 0 {
             c.dim
