@@ -129,6 +129,7 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    LowBattery,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

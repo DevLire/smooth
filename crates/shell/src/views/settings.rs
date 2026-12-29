@@ -332,6 +332,14 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+            if let Some(q) = l.row("Alerta batería baja (periféricos)", "0% la desactiva", 250.0) {
+                let pct = cfg.alerts.peripheral_low_battery;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, pct as f32 / 50.0, None, "Alerta batería baja", Slide::LowBattery);
+                let label = if pct == 0 { "Off".to_string() } else { format!("{pct}%") };
+                let color = l.ui.c.text;
+                l.ui.right(&label, rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
             l.section("T3 Code");
             l.pick(
                 tr("Agents"),

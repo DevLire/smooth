@@ -299,6 +299,8 @@ pub struct Alerts {
     pub muted: Vec<String>,
     /// Show notification toast only on the monitor where the mouse cursor is.
     pub toast_cursor_monitor: bool,
+    /// Low-battery alert threshold for wireless peripherals (0 = disabled, 1–50%).
+    pub peripheral_low_battery: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -417,7 +419,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![], toast_cursor_monitor: false }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![], toast_cursor_monitor: false, peripheral_low_battery: 15 }
     }
 }
 impl Default for Games {
@@ -504,6 +506,7 @@ impl Config {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+        self.alerts.peripheral_low_battery = self.alerts.peripheral_low_battery.min(50);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
     pub fn load(path: &Path) -> Config {

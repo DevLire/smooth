@@ -234,6 +234,8 @@ pub struct App {
     pub saved_settings: Option<(Page, isize)>,
     /// Offline-cached synced lyrics (LRCLIB).
     lyrics: crate::lyrics::Lyrics,
+    /// Peripheral keys that have already triggered a low-battery toast.
+    low_battery_warned: HashSet<String>,
     apps_at: Option<Instant>,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
@@ -365,6 +367,7 @@ impl App {
             peeking: None,
             saved_settings: None,
             lyrics: crate::lyrics::Lyrics::new(util::data_dir()),
+            low_battery_warned: HashSet::new(),
             apps_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
@@ -638,6 +641,22 @@ impl App {
                     self.st.peripherals = next;
                     self.st.peripherals_tray = tray_mode;
                     self.dirty |= topic::STATS;
+                }
+                let threshold = self.st.cfg.alerts.peripheral_low_battery as i32;
+                if threshold > 0 {
+                    let mut alerts = vec![];
+                    for d in &self.st.peripherals {
+                        if d.charging || d.percent > threshold + 5 {
+                            self.low_battery_warned.remove(&d.key);
+                        } else if d.percent >= 0 && d.percent <= threshold && !d.asleep && self.low_battery_warned.insert(d.key.clone()) {
+                            alerts.push((d.name.clone(), d.percent));
+                        }
+                    }
+                    for (name, pct) in alerts {
+                        self.say(&name, &format!("Batería baja: {pct}%"));
+                    }
+                } else {
+                    self.low_battery_warned.clear();
                 }
             }
             Tick::Pill => {
