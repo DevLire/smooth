@@ -384,10 +384,11 @@ fn loudness(ui: &mut Ui, mut r: Rect, source: &str) {
     icon.role = Role::Toggle(s.muted);
     let line = rect(r.x + 4.0, r.y, r.w - 10.0, r.h);
     let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+    let hit = rect(line.x, line.cy() - 12.0, line.w, 24.0);
     ui.p.fill(bar, 2.0, c.track);
     ui.p.fill(rect(bar.x, bar.y, (bar.w * v).max(4.0), 4.0), 2.0, c.dim);
     ui.p.circle(bar.x + bar.w * v, bar.cy(), 5.0, c.text);
-    let spot = ui.spot(line, &pair(tr("Volume"), &name), 0.0, Act::Slide(Slide::App(s.exe.clone())));
+    let spot = ui.spot(hit, &pair(tr("Volume"), &name), 0.0, Act::Slide(Slide::App(s.exe.clone())));
     (spot.role, spot.glow, spot.value) = (Role::Slider, None, v);
     spot.tip = Some(format!("{name}{}{}", smooth_core::i18n::comma(), super::bar::percent(v)));
 }
