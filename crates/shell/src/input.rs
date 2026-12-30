@@ -679,6 +679,12 @@ impl App {
             return self.show_folder(None);
         }
         let Some((slot, place)) = hit else {
+            if self.panel() == Some(&What::Switcher) {
+                self.saved_settings = None;
+                self.switch_opened_at = None;
+                self.close(false);
+                return;
+            }
             // Between the islands of a bar in one piece. Next to a panel this is outside, as anywhere else.
             if self.screens[n].on_band(&self.st, x, y) {
                 if button == Button::Right {
@@ -695,6 +701,12 @@ impl App {
             return self.scroll_to(n, slot, y - d);
         }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
+            if self.panel() == Some(&What::Switcher) {
+                self.saved_settings = None;
+                self.switch_opened_at = None;
+                self.close(false);
+                return;
+            }
             if slot == Slot::Sheet && button == Button::Left && matches!(self.screens[n].surface(Slot::Sheet).map(|s| &s.what), Some(What::Settings(_))) {
                 self.resume_tray_input(h);
                 self.set_field(None);
@@ -1923,14 +1935,26 @@ impl App {
     }
     pub fn open_switcher(&mut self) {
         if keys::SWITCHING.load(Relaxed) && !self.switch_all.is_empty() {
+            if self.st.cfg.general.keep_settings_open {
+                if let Some(p) = &self.shown.panel {
+                    if let What::Settings(page) = p.what {
+                        self.saved_settings = Some((page, p.monitor));
+                    }
+                }
+            }
+            self.switch_opened_at = Some(std::time::Instant::now());
             self.open(What::Switcher, Some(self.switch_on), None);
         }
     }
     fn end_switch(&mut self, back: bool) {
+        self.switch_opened_at = None;
         if self.panel() == Some(&What::Switcher) {
             self.close(back);
         } else {
             self.clear_switch();
+        }
+        if let Some((page, mon)) = self.saved_settings.take() {
+            self.open(What::Settings(page), Some(mon), None);
         }
     }
     pub fn clear_switch(&mut self) {

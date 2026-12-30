@@ -30,7 +30,7 @@ use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::{audio, badges, keyboard, keys, media, net, notify, power, stats, taskbar, tray, util, vault, wins};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -50,7 +50,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
         _ if opened => Some(1000),
         // A game needs the computer more than the bar does.
         _ if game => Some(5000),
-        _ => Some(2000),
+        _ => Some(1000),
     }
 }
 
@@ -360,6 +360,14 @@ pub struct App {
     wish: String,
     /// Whether somebody can see the words.
     sings: bool,
+    /// Offline-cached word-synced lyrics (LyricsPlus `.elrc` + LRCLIB `.lrc`).
+    lyrics: crate::lyrics::Lyrics,
+    /// Peripheral keys that have already triggered a low-battery toast.
+    low_battery_warned: HashSet<String>,
+    /// When the Alt+Tab switcher was opened (guards against spurious startup ACTIVATED events).
+    pub switch_opened_at: Option<Instant>,
+    /// Settings page saved while Alt+Tab switcher is open.
+    pub saved_settings: Option<(Page, isize)>,
     used: (String, i64),
     /// The last notification shown, and when.
     said: (String, Instant),
@@ -407,6 +415,34 @@ pub struct App {
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
+}
+
+fn load_peripherals() -> (Vec<Peripheral>, bool) {
+    let Ok(base) = std::env::var("LOCALAPPDATA") else { return (vec![], false) };
+    let dir = PathBuf::from(base).join("WirelessBattery");
+    let tray_mode = std::fs::read_to_string(dir.join("mode.txt")).is_ok_and(|s| s.trim().eq_ignore_ascii_case("tray"));
+    let path = dir.join("devices.json");
+    let Ok(text) = std::fs::read_to_string(path) else { return (vec![], tray_mode) };
+    let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&text) else { return (vec![], tray_mode) };
+    let items = arr
+        .into_iter()
+        .filter_map(|v| {
+            let o = v.as_object()?;
+            let s = |k: &str| o.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            Some(Peripheral {
+                key: s("key"),
+                name: s("name"),
+                via: s("via"),
+                kind: s("kind"),
+                percent: o.get("percent").and_then(|x| x.as_i64()).unwrap_or(-1) as i32,
+                level_text: s("levelText"),
+                charging: o.get("charging").and_then(|x| x.as_bool()).unwrap_or(false),
+                asleep: o.get("asleep").and_then(|x| x.as_bool()).unwrap_or(false),
+                millivolts: o.get("millivolts").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+            })
+        })
+        .collect();
+    (items, tray_mode)
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -563,6 +599,10 @@ impl App {
             apps_again: vec![],
             config_at,
             devices: Devices { watched: false, fresh: false, next: Instant::now() },
+            lyrics: crate::lyrics::Lyrics::new(util::data_dir()),
+            low_battery_warned: HashSet::new(),
+            switch_opened_at: None,
+            saved_settings: None,
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
@@ -923,8 +963,31 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.over()) {
                     self.timer_done();
                 }
+                let fetched = self.lyrics.poll();
+                let lyric_changed = self.update_lyrics();
                 let song = self.progress() || self.music_card();
-                self.dirty |= topic::TIMER | if song { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if song || fetched || lyric_changed { topic::MEDIA } else { 0 };
+                if self.panel() == Some(&What::Switcher) {
+                    let past_grace = self.switch_opened_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(180));
+                    if past_grace && win::held(windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON) {
+                        let (cx, cy) = self.pointer();
+                        let inside = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).is_some_and(|s| {
+                            let (px, py) = s.desktop_point(cx, cy);
+                            s.surface(Slot::Sheet).is_some_and(|surf| surf.rect.contains(px, py))
+                        });
+                        if !inside {
+                            self.saved_settings = None;
+                            self.switch_opened_at = None;
+                            self.close(false);
+                        } else {
+                            self.after(Tick::Second, 35);
+                        }
+                    } else {
+                        self.after(Tick::Second, 35);
+                    }
+                } else if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Player)) && self.st.track.as_ref().is_some_and(|t| t.playing) {
+                    self.after(Tick::Second, 33);
+                }
             }
             Tick::Stats => {
                 self.looks = self.looks.saturating_add(1);
@@ -950,6 +1013,28 @@ impl App {
                     .map(|by| (by, self.st.wins.iter().map(|w| w.pid).collect())),
                 };
                 let _ = self.to.stats.send(Some(ask));
+                let (next, tray_mode) = load_peripherals();
+                if next != self.st.peripherals || tray_mode != self.st.peripherals_tray {
+                    self.st.peripherals = next;
+                    self.st.peripherals_tray = tray_mode;
+                    self.dirty |= topic::STATS;
+                }
+                let threshold = self.st.cfg.alerts.peripheral_low_battery as i32;
+                if threshold > 0 {
+                    let mut alerts = vec![];
+                    for d in &self.st.peripherals {
+                        if d.charging || d.percent > threshold + 5 {
+                            self.low_battery_warned.remove(&d.key);
+                        } else if d.percent >= 0 && d.percent <= threshold && !d.asleep && self.low_battery_warned.insert(d.key.clone()) {
+                            alerts.push((d.name.clone(), d.percent));
+                        }
+                    }
+                    for (name, pct) in alerts {
+                        self.say(&name, &format!("Batería baja: {pct}%"));
+                    }
+                } else {
+                    self.low_battery_warned.clear();
+                }
             }
             Tick::Song => {
                 let t = self.next_track.take();
@@ -1261,6 +1346,7 @@ impl App {
                 if on {
                     self.after(Tick::Display, 1500);
                     self.after(Tick::Look, 0);
+                    self.later(Tick::Stats, 0);
                     if self.st.cfg.alerts.any_agents() {
                         self.after(Tick::Agents, 0);
                     }
@@ -1352,6 +1438,12 @@ impl App {
             return;
         }
         if ACTIVATED.contains(&code) {
+            let past_grace = self.switch_opened_at.is_none_or(|t| t.elapsed() >= Duration::from_millis(180));
+            if self.panel() == Some(&What::Switcher) && past_grace && h != 0 && !self.screens.iter().any(|s| s.input == h || s.show == h) {
+                self.saved_settings = None;
+                self.switch_opened_at = None;
+                self.close(false);
+            }
             self.activated();
             // Nothing of ours goes above what has just taken the whole screen: a game may lose it again over that.
             let full = wins::fullscreen(wins::foreground());
@@ -1482,8 +1574,12 @@ impl App {
     pub fn poke(&mut self, id: &str, p: Poke) {
         // It was pressed, so at least it has to come back.
         let p = if self.st.cfg.bar.hop { p } else { Poke::Up };
+        let stack = format!("stack:{id}");
         for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
-            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
+            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| {
+                let _ = s.page.poke(cx, &stack, p);
+                s.page.poke(cx, id, p)
+            });
         }
     }
     /// The icon hops until the app has a new window, or it takes too long.
@@ -2720,6 +2816,9 @@ impl App {
                 self.theirs.opened();
             }
             self.switch_cursor = matches!(what, What::Switcher).then(|| self.pointer());
+            if what == What::Switcher {
+                self.switch_opened_at = Some(Instant::now());
+            }
         }
         // Choosing the page that is there already ends a search for a setting.
         if fresh || was || matches!(what, What::Settings(_)) {
@@ -2768,7 +2867,23 @@ impl App {
         }
     }
     /// Have ready what a panel is going to show.
+    fn update_lyrics(&mut self) -> bool {
+        let next = match &self.st.track {
+            Some(t) => self.lyrics.resolve_track(&t.title, &t.artist, t.duration, t.now()),
+            None => crate::lyrics::LyricState::default(),
+        };
+        let changed = next.text != self.st.lyric_line || (next.progress - self.st.lyric_progress).abs() > 0.001;
+        if changed {
+            self.st.lyric_line = next.text;
+            self.st.lyric_progress = next.progress;
+        }
+        changed
+    }
     fn prepare(&mut self, w: &What) {
+        if matches!(w, What::Home | What::Player) {
+            self.lyrics.poll();
+            self.update_lyrics();
+        }
         self.watch(Some(w));
         self.st.mixer = false;
         if self.st.reads.is_none() && matches!(w, What::Clips | What::Shot | What::Home) {
@@ -3055,6 +3170,7 @@ impl App {
             }
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
+            self.st.toast_monitor = Some(self.here());
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.st.told_on = self.teller();
             self.dirty |= topic::NOTES;
@@ -3130,6 +3246,7 @@ impl App {
             tray: None,
             asks: false,
         };
+        self.st.toast_monitor = Some(self.here());
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         self.st.told_on = self.teller();
         crate::uia::announce(self, &format!("{title} {body}"));

@@ -710,6 +710,11 @@ fn bar(l: &mut List) {
         l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
     }
     l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
+    l.pick(
+        "Ancho máximo de música",
+        "Limita el ancho de la píldora de reproducción en la barra",
+        picks!(cfg.bar.pill_max_width, bar.pill_max_width; "120" => 120.0, "180" => 180.0, "240" => 240.0, "320" => 320.0),
+    );
 }
 
 fn islands(l: &mut List) {
@@ -1171,6 +1176,7 @@ fn keys(l: &mut List) {
     l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del or Ctrl+W closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
     if cfg.general.alt_tab {
         l.toggle(tr("Alt and the key above Tab"), tr("Goes through the windows of the app in front"), cfg.switcher.same_app, |c| c.switcher.same_app ^= true);
+        l.toggle("Mantener configuración abierta", "Vuelve a abrir la configuración tras usar Alt+Tab", cfg.general.keep_settings_open, |c| c.general.keep_settings_open ^= true);
     }
     l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
     l.toggle("Win+V", if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") }, cfg.general.clips_key, |c| {

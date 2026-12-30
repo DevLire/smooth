@@ -346,7 +346,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 }
             }
             let mut stepped = None;
-            if let Some((d, v, _)) = &open {
+            if let Some((_d, v, _)) = &open {
                 match &next {
                     Cmd::Volume(x) => {
                         let _ = v.SetMasterVolumeLevelScalar(x.clamp(0.0, 1.0), std::ptr::null());

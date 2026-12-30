@@ -1358,10 +1358,10 @@ impl State {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if shot.is_some() && shot > toast {
+        if shot.is_some() && shot > toast && !self.cfg.bar.has(Island::Shot) {
             // Of these two whichever came last.
             Pill::Shot
-        } else if toast.is_some() {
+        } else if toast.is_some() && !self.cfg.bar.has(Island::Toast) {
             Pill::Toast
         } else if self.tells(monitor) && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code

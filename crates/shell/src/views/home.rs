@@ -304,11 +304,33 @@ fn media(ui: &mut Ui, r: Rect) {
         ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
-    ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
-    ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    if st.lyric_line.is_empty() {
+        ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
+        ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    } else {
+        ui.text(&t.title, rect(top.x, top.y - 3.0, top.w, 18.0), 13.5, 600, c.text);
+        let lr = rect(top.x, top.y + 15.0, top.w, 16.0);
+        let full_w = ui.p.measure(&st.lyric_line, 11.5, 600);
+        let p = st.lyric_progress.clamp(0.0, 1.0);
+        let dim_col = c.dim.alpha(0.65);
+        let lit_col = tint.mix(c.text, 0.55);
+        let style_dim = Ui::style(11.5, 600, dim_col, Align::Left);
+        let style_lit = Ui::style(11.5, 600, lit_col, Align::Left);
+        let shift = if full_w > lr.w { (full_w - lr.w + 8.0) * p } else { 0.0 };
+        let text_r = rect(lr.x - shift, lr.y, full_w.max(lr.w) + 16.0, lr.h);
+        ui.p.clip(lr);
+        ui.p.text(&st.lyric_line, text_r, style_dim);
+        let lit_w = (full_w * p - shift).clamp(0.0, lr.w);
+        if lit_w > 0.5 {
+            ui.p.clip(rect(lr.x, lr.y, lit_w, lr.h));
+            ui.p.text(&st.lyric_line, text_r, style_lit);
+            ui.p.unclip();
+        }
+        ui.p.unclip();
+        ui.text(artist, rect(top.x, top.y + 30.0, top.w, 15.0), 11.0, 400, c.dim);
+    }
     if let Some(act) = open {
-        let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
-        let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);
+        let hit = rect(top.x - 4.0, top.y, top.w + 4.0, top.h);
         let s = ui.spot(hit, tr("Open"), 8.0, act);
         s.detail = t.title.clone();
     }

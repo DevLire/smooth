@@ -266,7 +266,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::Peripherals => w("Peripherals"),
         Island::Shot => st.shot.map(|_| (tr("Screenshot").into(), Act::Open(What::Shot))),
-        Island::Toast => super::note::whole(st.toast.as_ref()?),
+        Island::Toast => Some(super::note::whole(st.toast.as_ref()?)),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }

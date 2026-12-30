@@ -172,7 +172,7 @@ impl Side {
     pub fn shows(self, i: Island) -> bool {
         match self {
             Side::Here => true,
-            Side::Pill => i == Island::Pill,
+            Side::Pill => i == Island::Pill || i == Island::Shot || i == Island::Toast,
             Side::Panel | Side::Gone => false,
         }
     }
@@ -595,8 +595,35 @@ impl Overlay {
             }
         }
         if self.alone {
-            if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
-                p.1 = edge.slide(p.1, layout::alone(st, self.ctx, edge.turn((p.1.w, p.1.h)).0));
+            let now = Instant::now();
+            let vol = st.volume_until.is_some_and(|t| t > now);
+            let shot_any = st.cfg.bar.has(Island::Shot) && st.shot.is_some_and(|s| s.until > now);
+            let toast_any = st.cfg.bar.has(Island::Toast) && st.toast.as_ref().is_some_and(|t| t.until > now);
+            let shot_here = !st.cfg.alerts.toast_cursor_monitor || st.shot_monitor.is_none_or(|m| m == self.m.id);
+            let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == self.m.id);
+            let target = if vol {
+                Some(Island::Pill)
+            } else if toast_any {
+                toast_here.then_some(Island::Toast)
+            } else if shot_any {
+                shot_here.then_some(Island::Shot)
+            } else {
+                Some(Island::Pill)
+            };
+            match target {
+                Some(t) => {
+                    places.retain(|p| p.0 == t);
+                    if let Some(p) = places.iter_mut().find(|p| p.0 == t) {
+                        let len = edge.turn((p.1.w, p.1.h)).0;
+                        let x = if t == Island::Toast {
+                            (self.ctx.w - layout::MARGIN - p.1.w).round()
+                        } else {
+                            layout::alone(st, self.ctx, len)
+                        };
+                        p.1 = edge.slide(p.1, x);
+                    }
+                }
+                None => places.clear(),
             }
         }
         let held = shown.held.filter(|h| h.0 == self.m.id).map(|h| (h.1, h.2));
@@ -1370,14 +1397,17 @@ impl Overlay {
     /// The picture of a screenshot flies from the pointer into the pill. Says when it is there; `None`
     /// if it cannot go.
     pub fn fly(&mut self, st: &State, motion: Motion, f: &Flight) -> Option<Duration> {
-        // On an upright bar it is not on the pill while that says little.
-        if st.pill(self.m.id) != Pill::Shot || self.edge.upright() && !st.pill_lies(self.m.id) {
+        let target = if st.cfg.bar.has(Island::Shot) {
+            Island::Shot
+        } else if st.pill(self.m.id) == Pill::Shot && (!self.edge.upright() || st.pill_lies(self.m.id)) {
+            Island::Pill
+        } else {
             return None;
-        }
+        };
         let (b, at) = (&f.picture, f.at);
         let time = motion.flight();
         let k = self.scale;
-        let pill = self.surface(Slot::Bar(Island::Pill)).filter(|s| !time.is_zero() && self.side.shows(Island::Pill) && matches!(s.what, What::Island(_)))?.rect;
+        let pill = self.surface(Slot::Bar(target)).filter(|s| !time.is_zero() && self.side.shows(target) && matches!(s.what, What::Island(_)))?.rect;
         let place = views::bar::shot_place(st)?;
         let to = px(if st.rtl { place.mirror(pill.w) } else { place }.offset(pill.x, pill.y), k);
         // As large as the pointer can hold, and all of it on the screen.
