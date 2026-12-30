@@ -465,6 +465,8 @@ pub struct Look {
     pub marquee: bool,
     pub saving: Saving,
     pub album_colour: bool,
+    /// Use neutral white/dark colour instead of global accent for grayscale/black/white album covers.
+    pub mono_album_neutral: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1123,6 +1125,7 @@ impl Default for Look {
             saving: Saving::Windows,
             marquee: true,
             album_colour: true,
+            mono_album_neutral: false,
         }
     }
 }
