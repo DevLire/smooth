@@ -186,6 +186,32 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
+        Menu::StatusSound => vec![
+            i(g::SPEAKER, "Abrir mezclador de volumen", Act::Url("ms-settings:apps-volume".into())),
+            i(g::HEADPHONES, "Configuración de sonido", Act::Url("ms-settings:sound".into())),
+            i(g::NETWORK, "Configuración de red e Internet", Act::Url("ms-settings:network-status".into())),
+            None,
+            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+            i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
+        ],
+        Menu::StatusClock => vec![
+            i(g::CLOCK, "Ajustar fecha y hora", Act::Url("ms-settings:dateandtime".into())),
+            i(g::BELL, "Configuración de notificaciones", Act::Url("ms-settings:notifications".into())),
+            None,
+            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+            i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
+        ],
+        Menu::Peripherals => vec![
+            i(g::RESTART, "Refrescar baterías", Act::PeripheralsCmd(100)),
+            None,
+            i(if !st.peripherals_tray { g::CHECK } else { NONE }, "Mostrar en barra de tareas", Act::PeripheralsCmd(103)),
+            i(if st.peripherals_tray { g::CHECK } else { NONE }, "Mostrar como iconos de bandeja", Act::PeripheralsCmd(104)),
+            None,
+            i(g::CLOSE, "Salir del monitor de batería", Act::PeripheralsCmd(102)),
+            None,
+            i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+            i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands))),
+        ],
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

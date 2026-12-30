@@ -85,6 +85,9 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    StatusSound,
+    StatusClock,
+    Peripherals,
     /// The tools of Windows, as under Win+X.
     System,
     Power,
@@ -197,6 +200,7 @@ pub enum Slide {
     Shadows,
     Corners,
     IconSize,
+    LowBattery,
     Growth,
     Recent,
     Distance,
@@ -266,6 +270,7 @@ pub enum Act {
     Group(String, Tile),
     /// Take over what is pinned in the Start menu of Windows.
     TakePins,
+    PeripheralsCmd(usize),
     /// Open or close a folder in the list of all apps.
     AppFolder(String),
     /// Go to a letter in all apps.
@@ -718,6 +723,12 @@ pub struct State {
     /// How bright the panel is in percent, if Windows tells.
     pub bright: Option<u8>,
     pub tray: Vec<os::tray::Icon>,
+    pub peripherals: Vec<Peripheral>,
+    pub peripherals_tray: bool,
+    pub toast_monitor: Option<isize>,
+    pub shot_monitor: Option<isize>,
+    pub lyric_line: String,
+    pub lyric_progress: f32,
     pub tray_drag: Option<TrayDrag>,
 
     pub weather: Option<Weather>,
@@ -837,6 +848,20 @@ pub struct NoteRow {
     /// All of that sender are listed.
     pub open: bool,
 }
+/// One battery-powered wireless device exported by Wireless-Device-Battery-Monitor.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Peripheral {
+    pub key: String,
+    pub name: String,
+    pub via: String,
+    pub kind: String,
+    pub percent: i32,
+    pub level_text: String,
+    pub charging: bool,
+    pub asleep: bool,
+    pub millivolts: i32,
+}
+
 impl State {
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
@@ -921,6 +946,12 @@ impl State {
             keys: None,
             bright: None,
             tray: vec![],
+            peripherals: vec![],
+            peripherals_tray: false,
+            toast_monitor: None,
+            shot_monitor: None,
+            lyric_line: String::new(),
+            lyric_progress: 0.0,
             tray_drag: None,
             weather: None,
             forecast: 0,

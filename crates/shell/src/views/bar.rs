@@ -137,11 +137,16 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, super::radius(st, &What::Island(i), (a.w, a.h)), whole.1);
         let toast = st.toast.as_ref().filter(|_| i == Island::Pill && st.pill(ctx.monitor) == Pill::Toast);
-        s.alt = toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar)));
+        s.alt = if i == Island::Peripherals {
+            Act::Open(What::Menu(Menu::Peripherals))
+        } else {
+            toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar)))
+        };
         s.detail = detail(st, i, ctx.monitor);
         s.take = match st.pill(ctx.monitor) {
             Pill::Shot if i == Island::Pill => st.shot.map(|s| s.id),
             Pill::Toast if i == Island::Pill => offered(st),
+            _ if i == Island::Shot => st.shot.map(|s| s.id),
             _ => None,
         };
         s.tip = match i {
@@ -259,6 +264,9 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Peripherals => w("Peripherals"),
+        Island::Shot => st.shot.map(|_| (tr("Screenshot").into(), Act::Open(What::Shot))),
+        Island::Toast => super::note::whole(st.toast.as_ref()?),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -619,6 +627,88 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
     f.add(52.0, |ui, r| curve(ui, rect(r.x, 11.0, r.w, r.h - 22.0), lately, 30, 1.6));
 }
 
+fn peripheral_glyph(kind: &str) -> char {
+    match kind {
+        "mouse" => '\u{E962}',
+        "keyboard" => g::KEYBOARD,
+        "headset" => g::HEADPHONES,
+        "gamepad" => '\u{E7FC}',
+        _ => g::BATTERY[6],
+    }
+}
+
+fn peripherals(f: &mut Flow, st: &State) {
+    if st.peripherals_tray || st.peripherals.is_empty() {
+        return;
+    }
+    let c = f.c;
+    f.gap(10.0);
+    for (idx, d) in st.peripherals.iter().enumerate() {
+        if idx > 0 {
+            f.gap(10.0);
+        }
+        let low = st.cfg.alerts.peripheral_low_battery as i32;
+        let col = if d.charging {
+            c.accent
+        } else if low > 0 && d.percent >= 0 && d.percent <= low {
+            c.bad
+        } else if d.percent >= 0 && d.percent <= (low.max(15) + 15).min(100) {
+            c.warn
+        } else if d.asleep || d.percent < 0 {
+            c.dim
+        } else {
+            c.text
+        };
+        f.icon(peripheral_glyph(&d.kind), 14.0, col);
+        f.gap(4.0);
+        let label = if d.percent >= 0 { format!("{}%", d.percent) } else { "?".into() };
+        f.text(&label, 12.5, 600, col);
+    }
+    f.gap(10.0);
+}
+
+fn shot_island(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
+    f.gap(SHOT_GAP);
+    f.add(place.w, |ui, r| {
+        let r = r.center(place.w, place.h);
+        match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
+            Some(b) if !shot.away => {
+                ui.p.image(&b, r, SHOT_ROUND, 1.0);
+                ui.p.stroke(r, SHOT_ROUND, 1.0, c.line);
+            }
+            _ => ui.p.fill(r, SHOT_ROUND, c.track),
+        }
+    });
+    f.gap(11.0);
+    let title = tr("Screenshot");
+    let w = f.sh.measure(title, 13.0, 600, None).0.ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(title, r, 13.0, 600, c.text);
+    });
+    f.gap(14.0);
+}
+
+fn toast_island(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some(t @ Toast { note: n, .. }) = &st.toast else { return };
+    f.gap(10.0);
+    f.add(26.0, |ui, r| super::note::face(ui, t, r.center(26.0, 26.0)));
+    f.gap(9.0);
+    let body = n.body.replace('\n', " · ");
+    let w = f.sh.measure(&n.title, 12.5, 600, None).0.max(f.sh.measure(&body, 11.0, 400, None).0).clamp(130.0, 300.0).ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 4.0, r.w, 16.0), 12.5, 600, c.text);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 20.0, r.w, 15.0), 11.0, 400, c.dim);
+    });
+    f.gap(6.0);
+    f.add(26.0, |ui, r| {
+        ui.icon_button(r.center(24.0, 24.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    });
+    f.gap(8.0);
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -628,10 +718,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
+        Island::Peripherals => return peripherals(f, st),
+        Island::Shot => return shot_island(f, st),
+        Island::Toast => return toast_island(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
-            let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
+            let chunk = |f: &mut Flow, label: &str, detail: String, tip: Option<String>, act: Act, alt: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 // The clickable area goes under what is drawn, so reserve it first.
                 let side = if f.down { 7.0 } else { 9.0 };
@@ -641,20 +734,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let r = f.since(from, 4.0);
                 if let Some(ui) = &mut f.ui {
                     let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.alt = alt;
                     s.detail = detail;
                     s.tip = tip;
                 }
             };
             if let Some(w) = st.weather.as_ref().filter(|_| st.cfg.status.shows(Symbol::Weather)) {
-                chunk(f, tr("Weather"), degrees(st, w.temp), None, Act::Toggle(What::Weather), &mut |f| {
+                chunk(f, tr("Weather"), degrees(st, w.temp), None, Act::Toggle(What::Weather), Act::Open(What::Menu(Menu::Bar)), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.step(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
             if let Some(l) = st.keyboard.layout() {
-                chunk(f, tr("Keyboard language"), l.name.clone(), Some(l.name.clone()), Act::Open(What::Menu(Menu::Keyboard)), &mut |f| {
+                chunk(f, tr("Keyboard language"), l.name.clone(), Some(l.name.clone()), Act::Open(What::Menu(Menu::Keyboard)), Act::Open(What::Menu(Menu::Bar)), &mut |f| {
                     // As wide as the widest of them, so that the clock stays where it is.
                     let widest = st.keyboard.layouts.iter().map(|l| l.short.as_str()).max_by(|a, b| f.wide(a, 12.5, 600).total_cmp(&f.wide(b, 12.5, 600)));
                     f.sized(st.keyboard.sign.unwrap_or(&l.short), widest.unwrap_or(""), 12.5, 600, c.dim);
@@ -663,7 +756,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let rings = if st.cfg.status.devices { rings(&st.net.devices) } else { vec![] };
             if !rings.is_empty() {
                 let words: Vec<_> = rings.iter().map(|(d, v)| format!("{} {}", d.name, smooth_core::i18n::percent(*v))).collect();
-                chunk(f, "Bluetooth", words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Bluetooth)), &mut |f| {
+                chunk(f, "Bluetooth", words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Bluetooth)), Act::Open(What::Menu(Menu::Bar)), &mut |f| {
                     for (n, (d, v)) in rings.iter().enumerate() {
                         f.gap(if n > 0 { 7.0 } else { 0.0 });
                         f.add(20.0, |ui, r| {
@@ -677,7 +770,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let shown = symbols(st);
             if !shown.is_empty() {
                 let words = status(st);
-                chunk(f, tr("Quick settings"), words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+                chunk(f, tr("Quick settings"), words.join(comma()), Some(words.join(" · ")), Act::Toggle(What::Quick(Quick::Main)), Act::Open(What::Menu(Menu::StatusSound)), &mut |f| {
                     for (n, s) in shown.iter().enumerate() {
                         if n > 0 {
                             f.gap(if matches!(shown[n - 1], Symbol::Microphone | Symbol::Camera) { 7.0 } else { 8.0 });
@@ -717,7 +810,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let long = st.long_date(day) + &st.second(day).map_or(String::new(), |d| format!(" · {}", d.full));
             let (name, opens) = if st.cfg.status.calendar { ("Calendar", What::Calendar) } else { ("Home", What::Home) };
-            chunk(f, tr(name), format!("{long}{}{}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), &mut |f| {
+            chunk(f, tr(name), format!("{long}{}{}", comma(), st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(opens), Act::Open(What::Menu(Menu::StatusClock)), &mut |f| {
                 let (time, like) = (st.bar_clock(st.now), st.bar_clock(20 * 3600));
                 if f.down {
                     return lines(f, if clock { &time } else { "" }, &date);
@@ -1078,6 +1171,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
+            if t.windows.len() > 1 {
+                if let Some(b) = st.app_icon(&t.id) {
+                    let back = rect(icon.x + 3.0, icon.y - 2.5, icon.w, icon.h);
+                    ui.out.sprites.push(Sprite { key: format!("stack:{key}"), r: back, draw: Drawn::Icon(b, 0.45), badge: None, magnify: true });
+                }
+            }
             ui.out.sprites.push(Sprite { key: key.clone(), r: icon, draw, badge, magnify: true });
             if alert {
                 ui.p.fill(cell(r, edge, 36.0, 34.0), 11.0, c.warn.alpha(0.22));
@@ -1310,7 +1409,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            let shown = w.clamp(60.0, st.cfg.bar.pill_max_width);
             let Some(keys) = st.keys.filter(|k| k.monitor == ctx.monitor && st.cfg.pill.keys) else {
                 if singing(st) {
                     f.add(LYRIC.min(ctx.w * 0.16), |ui, r| sung(ui, st, t, r));

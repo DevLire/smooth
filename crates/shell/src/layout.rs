@@ -48,7 +48,17 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     };
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { long(*ctx, *i) } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
-    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    let toast_here = !st.cfg.alerts.toast_cursor_monitor || st.toast_monitor.is_none_or(|m| m == ctx.monitor);
+    let shot_here = !st.cfg.alerts.toast_cursor_monitor || st.shot_monitor.is_none_or(|m| m == ctx.monitor);
+    items.retain(|i| {
+        if i.kind == Island::Toast && !toast_here {
+            return false;
+        }
+        if i.kind == Island::Shot && !shot_here {
+            return false;
+        }
+        !matches!(i.kind, Island::Tray | Island::Peripherals | Island::Shot | Island::Toast) || i.w > 0.0
+    });
     // A panel that grows out of the pill brings it back while it is open.
     if (st.pill_away(ctx.monitor) && grown.is_none_or(|g| g.0 != Island::Pill)) || tells_beside(st, ctx.monitor) {
         items.retain(|i| i.kind != Island::Pill);
@@ -159,7 +169,7 @@ pub fn anchored(what: &What, from: Rect, places: &[(Island, Rect)]) -> Rect {
 /// Islands that are switched on and find no room on a screen.
 pub fn no_room(st: &State, sh: &Shared, mut ctx: Ctx) -> Vec<Island> {
     let there = islands(st, sh, &mut ctx, None);
-    let empty = |i: Island| i == Island::Tray && st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
+    let empty = |i: Island| matches!(i, Island::Tray | Island::Peripherals | Island::Shot | Island::Toast) && st.cfg.bar.edge.turn(bar::size(st, sh, ctx, i)).0 == 0.0;
     st.islands_on(ctx.monitor).filter(|i| !empty(*i) && !there.iter().any(|t| t.0 == *i)).collect()
 }
 /// Where along the bar a pill of that length goes when it comes out without the others: into the middle, or to its end.

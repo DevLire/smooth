@@ -86,6 +86,18 @@ pub fn title(h: isize) -> String {
     String::from_utf16_lossy(&b[..n.max(0) as usize])
 }
 
+/// Sends a command (`100`=Refresh, `102`=Exit, `103`=Taskbar widget, `104`=Tray icons)
+/// to Wireless-Device-Battery-Monitor.
+pub fn peripherals_cmd(cmd: usize) {
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("WirelessBatteryWnd"), None) {
+            if !h.is_invalid() {
+                let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(cmd), LPARAM(0));
+            }
+        }
+    }
+}
+
 /// A transparent window that lets clicks through.
 fn click_through(ex: WINDOW_EX_STYLE) -> bool {
     ex.contains(WS_EX_TRANSPARENT | WS_EX_LAYERED)

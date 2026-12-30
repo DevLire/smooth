@@ -315,6 +315,9 @@ pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
         Island::Tray => tr("Tray icons"),
+        Island::Peripherals => "Periféricos",
+        Island::Shot => "Captura",
+        Island::Toast => "Notificación",
         Island::Desktops => tr("Virtual desktops"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
@@ -1110,6 +1113,15 @@ fn alerts(l: &mut List) {
     l.toggle(tr("Over full screen"), tr("New ones and login codes also show over a video or a game"), cfg.alerts.over_full, |c| c.alerts.over_full ^= true);
     l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
     l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
+    l.toggle("Solo en el monitor del cursor", "Muestra la notificación y captura únicamente donde está el ratón", cfg.alerts.toast_cursor_monitor, |c| c.alerts.toast_cursor_monitor ^= true);
+    if let Some(q) = l.row("Alerta batería baja (periféricos)", "0% la desactiva", 250.0) {
+        let pct = cfg.alerts.peripheral_low_battery;
+        let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+        l.ui.slider(slider, pct as f32 / 50.0, None, "Alerta batería baja", Slide::LowBattery);
+        let label = if pct == 0 { "Off".to_string() } else { format!("{pct}%") };
+        let color = l.ui.c.text;
+        l.ui.right(&label, rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+    }
     l.toggle(tr("Downloads"), tr("A file waits in the pill once it is complete, to be opened or dragged away"), cfg.alerts.downloads, |c| c.alerts.downloads ^= true);
     l.section("T3 Code");
     l.pick(

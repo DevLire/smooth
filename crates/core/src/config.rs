@@ -226,6 +226,9 @@ pub enum Island {
     Wallpaper,
     Tray,
     Desktops,
+    Peripherals,
+    Shot,
+    Toast,
     ShowDesktop,
 }
 
@@ -245,6 +248,9 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::Desktops,
+        Island::Peripherals,
+        Island::Shot,
+        Island::Toast,
         Island::ShowDesktop,
     ];
     /// Those that measure the computer.
@@ -429,6 +435,8 @@ pub struct General {
     pub welcomed: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
+    /// Keep Settings open after switching apps with Alt+Tab.
+    pub keep_settings_open: bool,
 }
 
 /// Alt+Tab, unless it is left to Windows.
@@ -500,6 +508,8 @@ pub struct Bar {
     pub backing: Backing,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
+    /// Maximum text width in pixels for the music pill.
+    pub pill_max_width: f32,
     pub magnify: bool,
     /// How many times its size an icon has under the pointer.
     pub growth: f32,
@@ -1029,6 +1039,10 @@ pub struct Alerts {
     pub muted: Vec<String>,
     /// Apps whose flashing means nothing. Their notifications still count.
     pub no_flash: Vec<String>,
+    /// Show notification/screenshot islands only on the monitor where the mouse cursor is.
+    pub toast_cursor_monitor: bool,
+    /// Low-battery alert threshold for wireless peripherals (0 = disabled, 1–50%).
+    pub peripheral_low_battery: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1105,6 +1119,7 @@ impl Default for General {
             second_calendar: Calendar::Off,
             welcomed: false,
             updates: true,
+            keep_settings_open: false,
         }
     }
 }
@@ -1150,6 +1165,7 @@ impl Default for Bar {
             distance: 8.0,
             backing: Backing::Off,
             icon_size: 26.0,
+            pill_max_width: 210.0,
             magnify: true,
             growth: 1.4,
             hop: true,
@@ -1297,6 +1313,8 @@ impl Default for Alerts {
             downloads: false,
             muted: vec![],
             no_flash: vec![],
+            toast_cursor_monitor: false,
+            peripheral_low_battery: 15,
         }
     }
 }
@@ -1430,6 +1448,8 @@ impl Config {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+        self.alerts.peripheral_low_battery = self.alerts.peripheral_low_battery.min(50);
+        self.bar.pill_max_width = if self.bar.pill_max_width.is_finite() { self.bar.pill_max_width.clamp(60.0, 400.0).round() } else { 210.0 };
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
         self.home.break_minutes = self.home.break_minutes.clamp(0, 60);
         self.home.remind_minutes = self.home.remind_minutes.clamp(0, 24 * 60);
