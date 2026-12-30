@@ -143,11 +143,14 @@ pub fn draw(ui: &mut Ui, i: Island) {
             toast.and_then(|t| super::note::about(st, &t.note, t.to == To::Flash)).unwrap_or(Act::Open(What::Menu(Menu::Bar)))
         };
         s.detail = detail(st, i, ctx.monitor);
-        s.take = match st.pill(ctx.monitor) {
-            Pill::Shot if i == Island::Pill => st.shot.map(|s| s.id),
-            Pill::Toast if i == Island::Pill => offered(st),
-            _ if i == Island::Shot => st.shot.map(|s| s.id),
-            _ => None,
+        s.take = if i == Island::Shot {
+            st.shot.map(|s| s.id)
+        } else {
+            match st.pill(ctx.monitor) {
+                Pill::Shot if i == Island::Pill => st.shot.map(|s| s.id),
+                Pill::Toast if i == Island::Pill => offered(st),
+                _ => None,
+            }
         };
         s.tip = match i {
             // A number alone says neither which limit it is nor whether that much is used or left.
